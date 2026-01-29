@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
@@ -46,7 +46,7 @@ interface GroupedBookings {
   bookings: Booking[];
 }
 
-export default function BookingsPage() {
+function BookingsContent() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const statusFilter = searchParams.get('status');
@@ -417,5 +417,13 @@ export default function BookingsPage() {
         </form>
       </Modal>
     </div>
+  );
+}
+
+export default function BookingsPage() {
+  return (
+    <Suspense fallback={<div className="text-center py-8 text-gray-500">Loading bookings...</div>}>
+      <BookingsContent />
+    </Suspense>
   );
 }
