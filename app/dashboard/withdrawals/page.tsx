@@ -1,11 +1,16 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { apiClient } from '@/lib/api-client';
 import { DataTable, Column } from '@/components/ui/data-table';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { CheckCircle, XCircle, RefreshCw } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Modal } from '@/components/ui/modal';
+import { CheckCircle, XCircle, RefreshCw, Edit, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 
 interface Withdrawal {
   id: string;
@@ -20,7 +25,11 @@ interface Withdrawal {
 }
 
 export default function WithdrawalsPage() {
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedWithdrawal, setSelectedWithdrawal] = useState<Withdrawal | null>(null);
+  
   const queryClient = useQueryClient();
+  const { register, handleSubmit, reset } = useForm();
 
   const { data: withdrawals = [], isLoading, refetch } = useQuery({
     queryKey: ['withdrawals-admin'],
@@ -50,6 +59,38 @@ export default function WithdrawalsPage() {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const { id, ...updateData } = data;
+      const response = await apiClient.put(`/withdrawals/${id}`, updateData);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['withdrawals-admin'] });
+      setIsEditModalOpen(false);
+      setSelectedWithdrawal(null);
+    },
+  });
+
+  const handleEdit = (withdrawal: Withdrawal) => {
+    setSelectedWithdrawal(withdrawal);
+    reset({
+      id: withdrawal.id,
+      businessId: withdrawal.businessId,
+      amount: withdrawal.amount,
+      status: withdrawal.status,
+      accountName: withdrawal.accountName,
+      accountNumber: withdrawal.accountNumber,
+      bankName: withdrawal.bankName,
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const onUpdateSubmit = (data: any) => {
+    data.amount = parseFloat(data.amount);
+    updateMutation.mutate(data);
+  };
+
   const columns: Column<Withdrawal>[] = [
     { key: 'id', label: 'ID', render: (w) => w.id.slice(0, 12) + '...' },
     { key: 'business', label: 'Business', render: (w) => w.business?.name || 'N/A' },
@@ -72,6 +113,20 @@ export default function WithdrawalsPage() {
       ),
     },
     { key: 'createdAt', label: 'Requested', sortable: true, render: (w) => formatDate(w.createdAt) },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (w) => (
+        <div className="flex justify-end gap-2">
+          <button
+            onClick={() => handleEdit(w)}
+            className="text-blue-600 hover:text-blue-900"
+          >
+            <Edit className="w-4 h-4" />
+          </button>
+        </div>
+      ),
+    },
   ];
 
   const handleApprove = (withdrawal: Withdrawal) => {
@@ -139,6 +194,58 @@ export default function WithdrawalsPage() {
           )}
         </div>
       </div>
+
+      {/* Edit Modal */}
+      <Modal 
+        isOpen={isEditModalOpen} 
+        onClose={() => setIsEditModalOpen(false)}
+        title="Edit Withdrawal"
+      >
+        <form onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label="Amount"
+              type="number"
+              step="0.01"
+              {...register('amount')}
+            />
+            <Input
+              label="Business ID"
+              {...register('businessId')}
+            />
+            <Select
+              label="Status"
+              {...register('status')}
+              options={[
+                { value: 'pending', label: 'Pending' },
+                { value: 'approved', label: 'Approved' },
+                { value: 'declined', label: 'Declined' },
+              ]}
+            />
+            <Input
+              label="Account Name"
+              {...register('accountName')}
+            />
+            <Input
+              label="Account Number"
+              {...register('accountNumber')}
+            />
+            <Input
+              label="Bank Name"
+              className="col-span-2"
+              {...register('bankName')}
+            />
+          </div>
+          <div className="flex justify-end gap-3 mt-6">
+            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={updateMutation.isPending}>
+              {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

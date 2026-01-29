@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/utils';
@@ -157,7 +158,12 @@ export default function BookingsPage() {
 
   const onSubmitEdit = (data: Partial<Booking>) => {
     if (selectedBooking) {
-      updateMutation.mutate({ id: selectedBooking.id, data });
+      // Cast fields
+      const formattedData = {
+        ...data,
+        isRecurring: String(data.isRecurring) === 'true',
+      };
+      updateMutation.mutate({ id: selectedBooking.id, data: formattedData });
     }
   };
 
@@ -347,28 +353,58 @@ export default function BookingsPage() {
         )}
       </div>
 
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Booking" size="md">
+      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Booking" size="lg">
         <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
-          <Select
-            label="Status"
-            {...register('status')}
-            options={[
-              { value: 'pending', label: 'Pending' },
-              { value: 'confirmed', label: 'Confirmed' },
-              { value: 'completed', label: 'Completed' },
-              { value: 'cancelled', label: 'Cancelled' },
-            ]}
-          />
-          <Select
-            label="Payment Status"
-            {...register('paymentStatus')}
-            options={[
-              { value: 'pending', label: 'Pending' },
-              { value: 'paid', label: 'Paid' },
-              { value: 'paid_to_business', label: 'Paid to Business' },
-              { value: 'refunded', label: 'Refunded' },
-            ]}
-          />
+          <div className="grid grid-cols-2 gap-4">
+            <Select
+              label="Status"
+              {...register('status')}
+              options={[
+                { value: 'pending', label: 'Pending' },
+                { value: 'confirmed', label: 'Confirmed' },
+                { value: 'completed', label: 'Completed' },
+                { value: 'cancelled', label: 'Cancelled' },
+              ]}
+            />
+            <Select
+              label="Payment Status"
+              {...register('paymentStatus')}
+              options={[
+                { value: 'pending', label: 'Pending' },
+                { value: 'paid', label: 'Paid' },
+                { value: 'paid_to_business', label: 'Paid to Business' },
+                { value: 'refunded', label: 'Refunded' },
+              ]}
+            />
+            <Input label="Booking Date" type="datetime-local" {...register('date')} />
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" {...register('isRecurring')} className="w-4 h-4 rounded text-blue-600" />
+                <span className="text-sm font-medium text-gray-700">Recurring Appointment</span>
+              </label>
+            </div>
+            <Select
+              label="Recurrence Interval"
+              {...register('recurrenceInterval')}
+              options={[
+                { value: '', label: 'None' },
+                { value: 'daily', label: 'Daily' },
+                { value: 'weekly', label: 'Weekly' },
+                { value: 'biweekly', label: 'Bi-weekly' },
+                { value: 'monthly', label: 'Monthly' },
+              ]}
+            />
+            <Input label="Recurrence End Date" type="date" {...register('recurrenceEndDate')} />
+            <Input label="Recurrence Pattern" {...register('recurrencePattern')} placeholder="e.g. every 2 days" />
+          </div>
+          
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Client ID" {...register('clientId')} />
+            <Input label="Service ID" {...register('serviceId')} />
+            <Input label="Business ID" {...register('businessId')} />
+            <Input label="Staff ID" {...register('staffId')} />
+          </div>
+
           <Textarea label="Notes" {...register('notes')} placeholder="Add any notes..." />
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>

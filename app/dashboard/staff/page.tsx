@@ -23,6 +23,7 @@ interface Staff {
   reviewCount: number;
   isAvailable: boolean;
   businessId: string;
+  userId?: string;
   businessName?: string;
   businessEmail?: string;
   businessPhone?: string;
@@ -141,7 +142,14 @@ export default function StaffPage() {
 
   const onSubmitEdit = (data: Partial<Staff>) => {
     if (selectedStaff) {
-      updateMutation.mutate({ id: selectedStaff.id, data });
+      // Cast fields
+      const formattedData = {
+        ...data,
+        isAvailable: String(data.isAvailable) === 'true',
+        rating: data.rating ? parseFloat(data.rating as any) : 0,
+        reviewCount: data.reviewCount ? parseInt(data.reviewCount as any, 10) : 0,
+      };
+      updateMutation.mutate({ id: selectedStaff.id, data: formattedData });
     }
   };
 
@@ -317,20 +325,27 @@ export default function StaffPage() {
         )}
       </div>
 
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Staff Member" size="md">
+      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Staff Member" size="lg">
         <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
-          <Input label="Name" {...register('name')} placeholder="Enter name" />
-          <Input label="Title" {...register('title')} placeholder="Enter title" />
-          <Input label="Specialization" {...register('specialization')} placeholder="Enter specialization" />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Name" {...register('name')} placeholder="Enter name" />
+            <Input label="Title" {...register('title')} placeholder="Enter title" />
+            <Input label="Specialization" {...register('specialization')} placeholder="Enter specialization" />
+            <Select
+              label="Availability"
+              {...register('isAvailable')}
+              options={[
+                { value: 'true', label: 'Available' },
+                { value: 'false', label: 'Unavailable' },
+              ]}
+            />
+            <Input label="Rating" type="number" step="0.1" max="5" min="0" {...register('rating')} />
+            <Input label="Review Count" type="number" {...register('reviewCount')} />
+            <Input label="Business ID" {...register('businessId')} />
+            <Input label="User ID" {...register('userId')} />
+            <Input label="Profile Image URL" {...register('profileImageUrl')} />
+          </div>
           <Textarea label="Experience" {...register('experience')} placeholder="Enter experience details" />
-          <Select
-            label="Availability"
-            {...register('isAvailable')}
-            options={[
-              { value: 'true', label: 'Available' },
-              { value: 'false', label: 'Unavailable' },
-            ]}
-          />
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
               Cancel

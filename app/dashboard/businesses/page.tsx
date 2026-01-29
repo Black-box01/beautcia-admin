@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Select } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { Plus, RefreshCw, CheckCircle, XCircle } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -21,6 +22,18 @@ interface Business {
   address?: string;
   city?: string;
   state?: string;
+  zipCode?: string;
+  website?: string;
+  location?: string;
+  serviceLocation?: string;
+  serviceArea?: number;
+  serviceAreas?: string;
+  openingHours?: string;
+  idType?: string;
+  workDays?: string;
+  accountName?: string;
+  accountNumber?: string;
+  bankName?: string;
   balance: number;
   rating: number;
   reviewCount: number;
@@ -124,7 +137,16 @@ export default function BusinessesPage() {
 
   const onSubmitEdit = (data: Partial<Business>) => {
     if (selectedBusiness) {
-      updateMutation.mutate({ id: selectedBusiness.id, data });
+      // Cast fields
+      const formattedData = {
+        ...data,
+        confirmed: String(data.confirmed) === 'true',
+        balance: data.balance ? parseFloat(data.balance as any) : 0,
+        rating: data.rating ? parseFloat(data.rating as any) : 0,
+        reviewCount: data.reviewCount ? parseInt(data.reviewCount as any, 10) : 0,
+        serviceArea: data.serviceArea ? parseInt(data.serviceArea as any, 10) : 15,
+      };
+      updateMutation.mutate({ id: selectedBusiness.id, data: formattedData });
     }
   };
 
@@ -163,15 +185,41 @@ export default function BusinessesPage() {
       </div>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Business" size="lg">
-        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4 overflow-y-auto max-h-[80vh] p-1">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Business Name" {...register('name')} />
             <Input label="Email" type="email" {...register('email')} />
             <Input label="Phone" {...register('phone')} />
+            <Input label="Website" {...register('website')} />
             <Input label="City" {...register('city')} />
             <Input label="State" {...register('state')} />
+            <Input label="Zip Code" {...register('zipCode')} />
+            <Input label="Location (Coordinates)" {...register('location')} />
+            <Input label="Service Location" {...register('serviceLocation')} />
+            <Input label="Service Area (km)" type="number" {...register('serviceArea')} />
             <Input label="Balance" type="number" step="0.01" {...register('balance')} />
+            <Input label="Rating" type="number" step="0.1" max="5" min="0" {...register('rating')} />
+            <Input label="Review Count" type="number" {...register('reviewCount')} />
+            <Select
+              label="Verification Status"
+              {...register('confirmed')}
+              options={[
+                { value: 'true', label: 'Verified' },
+                { value: 'false', label: 'Pending' },
+              ]}
+            />
           </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="ID Type" {...register('idType')} />
+            <Input label="Work Days" {...register('workDays')} placeholder="Mon,Tue,Wed..." />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <Input label="Bank Name" {...register('bankName')} />
+            <Input label="Account Name" {...register('accountName')} />
+            <Input label="Account Number" {...register('accountNumber')} />
+          </div>
+          <Input label="Service Areas" {...register('serviceAreas')} placeholder="List of areas" />
+          <Input label="Opening Hours" {...register('openingHours')} />
           <Input label="Address" {...register('address')} />
           <Textarea label="Description" {...register('description')} />
           <div className="flex justify-end gap-3 pt-4">

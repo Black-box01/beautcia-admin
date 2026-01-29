@@ -16,11 +16,13 @@ interface User {
   id: string;
   name: string;
   email: string;
+  phoneNumber?: string;
   role: string;
   balance: number;
   isEmailVerified: boolean;
   createdAt: string;
   profileImageUrl?: string;
+  pushToken?: string;
 }
 
 export default function UsersPage() {
@@ -172,12 +174,23 @@ export default function UsersPage() {
   };
 
   const onSubmitCreate = (data: Partial<User>) => {
-    createMutation.mutate(data);
+    // Cast boolean fields
+    const formattedData = {
+      ...data,
+      balance: data.balance ? parseFloat(data.balance as any) : 0,
+    };
+    createMutation.mutate(formattedData);
   };
 
   const onSubmitEdit = (data: Partial<User>) => {
     if (selectedUser) {
-      updateMutation.mutate({ id: selectedUser.id, data });
+      // Cast boolean fields and numbers
+      const formattedData = {
+        ...data,
+        isEmailVerified: String(data.isEmailVerified) === 'true',
+        balance: data.balance ? parseFloat(data.balance as any) : 0,
+      };
+      updateMutation.mutate({ id: selectedUser.id, data: formattedData });
     }
   };
 
@@ -250,19 +263,38 @@ export default function UsersPage() {
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit User" size="md">
         <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
-          <Input label="Name" {...register('name')} placeholder="Enter name" />
-          <Input label="Email" type="email" {...register('email')} placeholder="Enter email" disabled />
-          <Select
-            label="Role"
-            {...register('role')}
-            options={[
-              { value: 'client', label: 'Client' },
-              { value: 'business', label: 'Business' },
-              { value: 'admin', label: 'Admin' },
-              { value: 'support', label: 'Support' },
-            ]}
-          />
-          <Input label="Balance" type="number" step="0.01" {...register('balance')} placeholder="0.00" />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Name" {...register('name')} placeholder="Enter name" />
+            <Input label="Email" type="email" {...register('email')} placeholder="Enter email" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Phone Number" {...register('phoneNumber')} placeholder="Enter phone number" />
+            <Input label="Profile Image URL" {...register('profileImageUrl')} placeholder="URL to profile image" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Select
+              label="Role"
+              {...register('role')}
+              options={[
+                { value: 'client', label: 'Client' },
+                { value: 'business', label: 'Business' },
+                { value: 'admin', label: 'Admin' },
+                { value: 'support', label: 'Support' },
+              ]}
+            />
+            <Select
+              label="Email Verified"
+              {...register('isEmailVerified')}
+              options={[
+                { value: 'true', label: 'Verified' },
+                { value: 'false', label: 'Pending' },
+              ]}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Balance" type="number" step="0.01" {...register('balance')} placeholder="0.00" />
+            <Input label="Push Token" {...register('pushToken')} placeholder="Expo push token" />
+          </div>
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
               Cancel

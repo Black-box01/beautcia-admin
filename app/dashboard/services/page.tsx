@@ -162,7 +162,15 @@ export default function ServicesPage() {
 
   const onSubmitEdit = (data: Partial<Service>) => {
     if (selectedService) {
-      updateMutation.mutate({ id: selectedService.id, data });
+      // Cast numbers
+      const formattedData = {
+        ...data,
+        price: data.price ? parseFloat(data.price as any) : 0,
+        duration: data.duration ? parseInt(data.duration as any, 10) : 0,
+        onSitePrice: data.onSitePrice ? parseFloat(data.onSitePrice as any) : 0,
+        homeServicePrice: data.homeServicePrice ? parseFloat(data.homeServicePrice as any) : 0,
+      };
+      updateMutation.mutate({ id: selectedService.id, data: formattedData });
     }
   };
 
@@ -294,13 +302,19 @@ export default function ServicesPage() {
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Service" size="lg">
         <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
-          <Input label="Service Name" {...register('name')} />
-          <Select label="Category" {...register('category')} options={CATEGORIES} />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Service Name" {...register('name')} />
+            <Select label="Category" {...register('category')} options={CATEGORIES} />
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <Input label="Base Price" type="number" step="0.01" {...register('price')} />
             <Input label="Duration (minutes)" type="number" {...register('duration')} />
             <Input label="On-Site Price" type="number" step="0.01" {...register('onSitePrice')} />
             <Input label="Home Service Price" type="number" step="0.01" {...register('homeServicePrice')} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Business ID" {...register('businessId')} />
+            <Input label="Image URL" {...register('imageUrl' as any)} />
           </div>
           <Textarea label="Description" {...register('description')} />
           <div className="flex justify-end gap-3 pt-4">

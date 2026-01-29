@@ -2,11 +2,15 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { apiClient } from '@/lib/api-client';
 import { DataTable, Column } from '@/components/ui/data-table';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { RefreshCw, Star } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { RefreshCw, Star, Edit, Trash2 } from 'lucide-react';
+import { Modal } from '@/components/ui/modal';
 
 interface Review {
   id: string;
@@ -39,7 +43,11 @@ interface GroupedReviews {
 export default function ReviewsPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [expandedBusinesses, setExpandedBusinesses] = useState<Set<string>>(new Set());
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedReview, setSelectedReview] = useState<Review | null>(null);
+  
   const queryClient = useQueryClient();
+  const { register, handleSubmit, reset, setValue } = useForm();
 
   const { data: reviews = [], isLoading, refetch } = useQuery({
     queryKey: ['reviews-admin'],
@@ -105,6 +113,41 @@ export default function ReviewsPage() {
       queryClient.invalidateQueries({ queryKey: ['reviews-admin'] });
     },
   });
+
+  const updateMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const { id, ...updateData } = data;
+      const response = await apiClient.put(`/reviews/${id}`, updateData);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reviews-admin'] });
+      setIsEditModalOpen(false);
+      setSelectedReview(null);
+    },
+  });
+
+  const handleEdit = (review: Review) => {
+    setSelectedReview(review);
+    reset({
+      id: review.id,
+      rating: String(review.rating),
+      comment: review.comment || '',
+      clientId: review.clientId,
+      businessId: review.businessId,
+      serviceId: review.serviceId || '',
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const onUpdateSubmit = (data: any) => {
+    // Ensure rating is a number
+    const formattedData = {
+      ...data,
+      rating: parseInt(data.rating, 10),
+    };
+    updateMutation.mutate(formattedData);
+  };
 
   const handleDelete = async (review: Review) => {
     if (confirm('Are you sure you want to delete this review?')) {
@@ -257,14 +300,20 @@ export default function ReviewsPage() {
                             {formatDate(review.timestamp)}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <button
-                              onClick={() => handleDelete(review)}
-                              className="text-red-600 hover:text-red-900"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            </button>
+                            <div className="flex justify-end gap-2">
+                              <button
+                                onClick={() => handleEdit(review)}
+                                className="text-blue-600 hover:text-blue-900"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(review)}
+                                className="text-red-600 hover:text-red-900"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -276,6 +325,48 @@ export default function ReviewsPage() {
           ))
         )}
       </div>
+
+      {/* Edit Modal */}
+      <Modal 
+        isOpen={isEditModalOpen} 
+        onClose={() => setIsEditModalOpen(false)}
+        title="Edit Review"
+      >
+        <form onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4">
+            <Select
+              label="Rating"
+              {...register('rating')}
+              options={[
+                { value: '1', label: '1 Star' },
+                { value: '2', label: '2 Stars' },
+                { value: '3', label: '3 Stars' },
+                { value: '4', label: '4 Stars' },
+                { value: '5', label: '5 Stars' },
+              ]}
+            />
+            <Input label="Client ID" {...register('clientId')} />
+            <Input label="Business ID" {...register('businessId')} />
+            <Input label="Service ID" {...register('serviceId')} />
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Comment</label>
+              <textarea
+                {...register('comment')}
+                className="w-full min-h-[100px] px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
+                placeholder="Review comment..."
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 mt-6">
+            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={updateMutation.isPending}>
+              {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
