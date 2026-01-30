@@ -161,8 +161,9 @@ export default function UsersPage() {
 
   const handleEdit = (user: User) => {
     setSelectedUser(user);
-    Object.keys(user).forEach((key) => {
-      setValue(key as any, (user as any)[key]);
+    reset({
+      ...user,
+      isEmailVerified: String(user.isEmailVerified) as any,
     });
     setIsEditModalOpen(true);
   };

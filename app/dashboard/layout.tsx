@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
   LayoutDashboard, Users, Building2, Briefcase, Calendar, 
@@ -9,6 +9,7 @@ import {
   LogOut, Menu, X, UserCog
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/lib/store';
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -25,19 +26,38 @@ const navigation = [
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
-  
-  // Mock user for testing - no auth required
-  const user = {
-    id: '1',
-    name: 'Admin User',
-    email: 'admin@beautcia.com',
-    role: 'admin'
-  };
+  const router = useRouter();
+  const { user, logout, _hasHydrated } = useAuthStore();
+  const [isAuthorized, setIsAuthorized] = useState(false);
+
+  useEffect(() => {
+    if (_hasHydrated) {
+      if (!user) {
+        router.push('/login');
+      } else if (user.role !== 'admin') {
+         logout();
+         router.push('/login');
+      } else {
+        setIsAuthorized(true);
+      }
+    }
+  }, [user, _hasHydrated, router, logout]);
 
   const handleLogout = () => {
-    // No-op for now, just refresh the page
-    window.location.href = '/dashboard';
+    logout();
+    router.push('/login');
   };
+
+  if (!_hasHydrated || !isAuthorized) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Verifying access...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -84,12 +104,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex items-center gap-3 px-4 py-3 mb-2">
               <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center">
                 <span className="text-white font-semibold">
-                  {user.name?.charAt(0).toUpperCase() || 'A'}
+                  {user?.name?.charAt(0).toUpperCase() || 'A'}
                 </span>
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white truncate">{user.name}</p>
-                <p className="text-xs text-gray-400 truncate">{user.email}</p>
+                <p className="text-sm font-medium text-white truncate">{user?.name}</p>
+                <p className="text-xs text-gray-400 truncate">{user?.email}</p>
               </div>
             </div>
             <button
@@ -103,15 +123,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </div>
 
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
       <div className="lg:pl-64 pt-16 lg:pt-0">
-        <main className="p-6">{children}</main>
+        <main className="p-4 md:p-8">
+          {children}
+        </main>
       </div>
     </div>
   );

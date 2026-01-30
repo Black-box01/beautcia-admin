@@ -23,7 +23,7 @@ export default function LoginPage() {
     },
     onSuccess: async (data) => {
       console.log('[Login] Response data:', data);
-      if (data.user.role !== 'admin' && data.user.role !== 'support') {
+      if (data.user.role !== 'admin') {
         setError('Access denied. Admin privileges required.');
         return;
       }

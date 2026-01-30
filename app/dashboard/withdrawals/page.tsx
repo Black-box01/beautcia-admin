@@ -59,6 +59,15 @@ export default function WithdrawalsPage() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiClient.delete(`/withdrawals/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['withdrawals-admin'] });
+    },
+  });
+
   const updateMutation = useMutation({
     mutationFn: async (data: any) => {
       const { id, ...updateData } = data;
