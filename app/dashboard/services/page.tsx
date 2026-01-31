@@ -148,9 +148,6 @@ export default function ServicesPage() {
 
   const handleEdit = (service: Service) => {
     setSelectedService(service);
-    Object.keys(service).forEach((key) => {
-      setValue(key as any, (service as any)[key]);
-    });
     setIsEditModalOpen(true);
   };
 
@@ -301,7 +298,7 @@ export default function ServicesPage() {
       </div>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Service" size="lg">
-        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+        <form key={selectedService?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Service Name" {...register('name')} />
             <Select label="Category" {...register('category')} options={CATEGORIES} />

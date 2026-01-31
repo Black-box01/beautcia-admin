@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { DataTable, Column } from '@/components/ui/data-table';
@@ -52,6 +52,15 @@ export default function StaffPage() {
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset, setValue } = useForm<Partial<Staff>>();
+
+  useEffect(() => {
+    if (isEditModalOpen && selectedStaff) {
+      reset({
+        ...selectedStaff,
+        isAvailable: String(selectedStaff.isAvailable) as any,
+      });
+    }
+  }, [isEditModalOpen, selectedStaff, reset]);
 
   const { data: staff = [], isLoading, refetch } = useQuery({
     queryKey: ['staff-admin'],
@@ -126,11 +135,6 @@ export default function StaffPage() {
 
   const handleEdit = (staffMember: Staff) => {
     setSelectedStaff(staffMember);
-    setValue('name', staffMember.name);
-    setValue('title', staffMember.title || '');
-    setValue('specialization', staffMember.specialization || '');
-    setValue('experience', staffMember.experience || '');
-    setValue('isAvailable', staffMember.isAvailable);
     setIsEditModalOpen(true);
   };
 
@@ -326,7 +330,7 @@ export default function StaffPage() {
       </div>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Staff Member" size="lg">
-        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+        <form key={selectedStaff?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Name" {...register('name')} placeholder="Enter name" />
             <Input label="Title" {...register('title')} placeholder="Enter title" />

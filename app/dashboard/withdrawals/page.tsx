@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Modal } from '@/components/ui/modal';
 import { CheckCircle, XCircle, RefreshCw, Edit, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 interface Withdrawal {
   id: string;
@@ -81,17 +81,14 @@ export default function WithdrawalsPage() {
     },
   });
 
+  useEffect(() => {
+    if (isEditModalOpen && selectedWithdrawal) {
+      reset(selectedWithdrawal);
+    }
+  }, [isEditModalOpen, selectedWithdrawal, reset]);
+
   const handleEdit = (withdrawal: Withdrawal) => {
     setSelectedWithdrawal(withdrawal);
-    reset({
-      id: withdrawal.id,
-      businessId: withdrawal.businessId,
-      amount: withdrawal.amount,
-      status: withdrawal.status,
-      accountName: withdrawal.accountName,
-      accountNumber: withdrawal.accountNumber,
-      bankName: withdrawal.bankName,
-    });
     setIsEditModalOpen(true);
   };
 
@@ -210,7 +207,7 @@ export default function WithdrawalsPage() {
         onClose={() => setIsEditModalOpen(false)}
         title="Edit Withdrawal"
       >
-        <form onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
+        <form key={selectedWithdrawal?.id} onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Input
               label="Amount"

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { apiClient } from '@/lib/api-client';
@@ -127,16 +127,17 @@ export default function ReviewsPage() {
     },
   });
 
+  useEffect(() => {
+    if (isEditModalOpen && selectedReview) {
+      reset({
+        ...selectedReview,
+        rating: String(selectedReview.rating),
+      });
+    }
+  }, [isEditModalOpen, selectedReview, reset]);
+
   const handleEdit = (review: Review) => {
     setSelectedReview(review);
-    reset({
-      id: review.id,
-      rating: String(review.rating),
-      comment: review.comment || '',
-      clientId: review.clientId,
-      businessId: review.businessId,
-      serviceId: review.serviceId || '',
-    });
     setIsEditModalOpen(true);
   };
 
@@ -332,7 +333,7 @@ export default function ReviewsPage() {
         onClose={() => setIsEditModalOpen(false)}
         title="Edit Review"
       >
-        <form onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
+        <form key={selectedReview?.id} onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
             <Select
               label="Rating"

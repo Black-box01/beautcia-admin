@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { DataTable, Column } from '@/components/ui/data-table';
@@ -33,6 +33,16 @@ export default function UsersPage() {
   const queryClient = useQueryClient();
 
   const { register, handleSubmit, reset, setValue } = useForm<Partial<User> & { password?: string }>();
+
+  // Reset form when edit modal opens
+  useEffect(() => {
+    if (isEditModalOpen && selectedUser) {
+      reset({
+        ...selectedUser,
+        isEmailVerified: String(selectedUser.isEmailVerified) as any,
+      });
+    }
+  }, [isEditModalOpen, selectedUser, reset]);
 
   const { data: users = [], isLoading, refetch } = useQuery({
     queryKey: ['users'],
@@ -263,7 +273,7 @@ export default function UsersPage() {
       </Modal>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit User" size="md">
-        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+        <form key={selectedUser?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Name" {...register('name')} placeholder="Enter name" />
             <Input label="Email" type="email" {...register('email')} placeholder="Enter email" />

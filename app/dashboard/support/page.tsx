@@ -100,6 +100,7 @@ export default function SupportPage() {
 
   const handlePriorityChange = (priority: string) => {
     if (selectedMessage) {
+      setSelectedMessage({ ...selectedMessage, priority });
       updateMutation.mutate({ id: selectedMessage.id, data: { priority } });
     }
   };

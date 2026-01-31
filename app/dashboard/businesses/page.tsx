@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { DataTable, Column } from '@/components/ui/data-table';
@@ -123,8 +123,9 @@ export default function BusinessesPage() {
 
   const handleEdit = (business: Business) => {
     setSelectedBusiness(business);
-    Object.keys(business).forEach((key) => {
-      setValue(key as any, (business as any)[key]);
+    reset({
+      ...business,
+      confirmed: String(business.confirmed) as any,
     });
     setIsEditModalOpen(true);
   };
@@ -185,7 +186,7 @@ export default function BusinessesPage() {
       </div>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Business" size="lg">
-        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4 overflow-y-auto max-h-[80vh] p-1">
+        <form key={selectedBusiness?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4 overflow-y-auto max-h-[80vh] p-1">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Business Name" {...register('name')} />
             <Input label="Email" type="email" {...register('email')} />

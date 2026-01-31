@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
@@ -55,6 +55,16 @@ function BookingsContent() {
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [expandedBusinesses, setExpandedBusinesses] = useState<Set<string>>(new Set());
   const { register, handleSubmit, reset, setValue } = useForm<Partial<Booking>>();
+
+  useEffect(() => {
+    if (isEditModalOpen && selectedBooking) {
+      reset({
+        ...selectedBooking,
+        isRecurring: selectedBooking.isRecurring,
+        date: selectedBooking.date ? selectedBooking.date.slice(0, 16) : '',
+      });
+    }
+  }, [isEditModalOpen, selectedBooking, reset]);
 
   const { data: allBookings = [], isLoading, refetch } = useQuery({
     queryKey: ['bookings-admin'],
@@ -144,9 +154,6 @@ function BookingsContent() {
 
   const handleEdit = (booking: Booking) => {
     setSelectedBooking(booking);
-    setValue('status', booking.status);
-    setValue('paymentStatus', booking.paymentStatus);
-    setValue('notes', booking.notes || '');
     setIsEditModalOpen(true);
   };
 
@@ -354,7 +361,7 @@ function BookingsContent() {
       </div>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Booking" size="lg">
-        <form onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+        <form key={selectedBooking?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Select
               label="Status"
