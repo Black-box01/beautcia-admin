@@ -25,13 +25,15 @@ export default function SupportPage() {
   const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: messages = [], isLoading, refetch } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ['support-messages'],
     queryFn: async () => {
       const response = await apiClient.get('/support/admin/messages');
       return response.data;
     },
   });
+
+  const messages: SupportMessage[] = data?.messages || [];
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<SupportMessage> }) => {
