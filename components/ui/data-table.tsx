@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, Edit, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, Edit, Trash2, Eye } from 'lucide-react';
 import { Button } from './button';
 import { Input } from './input';
 
@@ -15,6 +15,7 @@ export interface Column<T> {
 interface DataTableProps<T> {
   data: T[];
   columns: Column<T>[];
+  onView?: (item: T) => void;
   onEdit?: (item: T) => void;
   onDelete?: (item: T) => void;
   searchable?: boolean;
@@ -25,6 +26,7 @@ interface DataTableProps<T> {
 export function DataTable<T extends { id: string }>({
   data,
   columns,
+  onView,
   onEdit,
   onDelete,
   searchable = true,
@@ -108,7 +110,7 @@ export function DataTable<T extends { id: string }>({
                   </div>
                 </th>
               ))}
-              {(onEdit || onDelete) && (
+              {(onView || onEdit || onDelete) && (
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Actions
                 </th>
@@ -119,7 +121,7 @@ export function DataTable<T extends { id: string }>({
             {paginatedData.length === 0 ? (
               <tr>
                 <td
-                  colSpan={columns.length + (onEdit || onDelete ? 1 : 0)}
+                  colSpan={columns.length + (onView || onEdit || onDelete ? 1 : 0)}
                   className="px-6 py-8 text-center text-gray-500"
                 >
                   No data found
@@ -133,13 +135,23 @@ export function DataTable<T extends { id: string }>({
                       {column.render ? column.render(item) : String((item as any)[column.key] || '-')}
                     </td>
                   ))}
-                  {(onEdit || onDelete) && (
+                  {(onView || onEdit || onDelete) && (
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <div className="flex items-center justify-end gap-2">
+                        {onView && (
+                          <button
+                            onClick={() => onView(item)}
+                            className="text-gray-600 hover:text-gray-900"
+                            title="View Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        )}
                         {onEdit && (
                           <button
                             onClick={() => onEdit(item)}
                             className="text-blue-600 hover:text-blue-900"
+                            title="Edit"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
