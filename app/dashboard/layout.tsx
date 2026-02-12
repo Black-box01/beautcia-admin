@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
+import { apiClient } from '@/lib/api-client';
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -29,12 +30,36 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout, _hasHydrated } = useAuthStore();
+  const { user, logout, setAuth, _hasHydrated } = useAuthStore();
   const [isAuthorized, setIsAuthorized] = useState(false);
 
   useEffect(() => {
     if (_hasHydrated) {
       if (!user) {
+        // If no user in state, check if we have a token in localStorage
+        const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') : null;
+        
+        if (token) {
+          // Attempt to restore session by fetching user profile
+          apiClient.get('/users/profile')
+            .then(res => {
+              const userData = res.data;
+              if (userData.role?.toLowerCase() === 'admin') {
+                setAuth(userData, token);
+                setIsAuthorized(true);
+              } else {
+                logout();
+                router.push('/login');
+              }
+            })
+            .catch((error) => {
+              console.error('Session restoration failed:', error);
+              logout();
+              router.push('/login');
+            });
+          return; // Don't redirect yet, wait for fetch
+        }
+        
         router.push('/login');
       } else if (user.role?.toLowerCase() !== 'admin') {
          logout();
@@ -43,7 +68,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         setIsAuthorized(true);
       }
     }
-  }, [user, _hasHydrated, router, logout]);
+  }, [user, _hasHydrated, router, logout, setAuth]);
 
   const handleLogout = () => {
     logout();
