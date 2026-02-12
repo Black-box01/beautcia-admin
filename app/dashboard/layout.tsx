@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { 
   LayoutDashboard, Users, Building2, Briefcase, Calendar, 
   Star, CreditCard, MessageSquare, 
-  LogOut, Menu, X, UserCog
+  LogOut, Menu, X, UserCog, XCircle, AlertTriangle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -17,6 +17,8 @@ const navigation = [
   { name: 'Businesses', href: '/dashboard/businesses', icon: Building2 },
   { name: 'Services', href: '/dashboard/services', icon: Briefcase },
   { name: 'Bookings', href: '/dashboard/bookings', icon: Calendar },
+  { name: 'Reports', href: '/dashboard/reports', icon: AlertTriangle },
+  { name: 'Declined', href: '/dashboard/declined', icon: XCircle },
   { name: 'Staff', href: '/dashboard/staff', icon: UserCog },
   { name: 'Reviews', href: '/dashboard/reviews', icon: Star },
   { name: 'Withdrawals', href: '/dashboard/withdrawals', icon: CreditCard },
