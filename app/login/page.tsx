@@ -23,12 +23,13 @@ export default function LoginPage() {
     },
     onSuccess: async (data) => {
       console.log('[Login] Response data:', data);
-      if (data.user.role !== 'admin') {
+      if (data.user.role?.toLowerCase() !== 'admin') {
         setError('Access denied. Admin privileges required.');
         return;
       }
       console.log('[Login] Setting auth with user:', data.user);
-      setAuth(data.user, data.access_token);
+      // Backend returns 'token', not 'access_token'
+      setAuth(data.user, data.token || data.access_token);
       console.log('[Login] Auth set, waiting for persistence...');
       
       // Wait a bit for Zustand persist to save to localStorage

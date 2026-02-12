@@ -36,7 +36,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (_hasHydrated) {
       if (!user) {
         router.push('/login');
-      } else if (user.role !== 'admin') {
+      } else if (user.role?.toLowerCase() !== 'admin') {
          logout();
          router.push('/login');
       } else {
