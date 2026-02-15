@@ -29,13 +29,8 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Handle 401 Unauthorized
     if (error.response?.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('adminToken');
-      // Optional: redirect to login
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
-      }
+      console.warn('[API Client] 401 Unauthorized on admin request');
     }
     return Promise.reject(error);
   }
