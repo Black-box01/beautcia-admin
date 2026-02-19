@@ -24,6 +24,7 @@ export default function SupportPage() {
   const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [replyText, setReplyText] = useState('');
   const queryClient = useQueryClient();
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -61,6 +62,26 @@ export default function SupportPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['support-messages'] });
       setIsDetailModalOpen(false);
+    },
+  });
+
+  const replyMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      message,
+    }: {
+      userId: string;
+      message: string;
+    }) => {
+      const response = await apiClient.post('/support/admin/message', {
+        userId,
+        message,
+      });
+      return response.data;
+    },
+    onSuccess: () => {
+      setReplyText('');
+      queryClient.invalidateQueries({ queryKey: ['support-messages'] });
     },
   });
 
@@ -362,6 +383,35 @@ export default function SupportPage() {
                             </button>
                           </div>
                         ))}
+                      </div>
+                      <div className="mt-4 border-t pt-3">
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value)}
+                            placeholder="Type a reply to this user..."
+                            className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                          />
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              if (!selectedConversation || !replyText.trim()) {
+                                return;
+                              }
+                              replyMutation.mutate({
+                                userId: selectedConversation.userId,
+                                message: replyText.trim(),
+                              });
+                            }}
+                            disabled={
+                              replyMutation.isPending ||
+                              !replyText.trim() ||
+                              !selectedConversation
+                            }
+                          >
+                            Send
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </>
