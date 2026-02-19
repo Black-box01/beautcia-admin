@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Modal } from '@/components/ui/modal';
-import { CheckCircle, XCircle, RefreshCw, Edit, Trash2 } from 'lucide-react';
+import { CheckCircle, XCircle, RefreshCw, Edit } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { useAuthStore } from '@/lib/store';
 
 interface Withdrawal {
   id: string;
@@ -24,12 +25,25 @@ interface Withdrawal {
   business?: { name: string };
 }
 
+interface WithdrawalFormValues {
+  id: string;
+  businessId: string;
+  amount: string;
+  status: string;
+  accountName: string;
+  accountNumber: string;
+  bankName: string;
+}
+
 export default function WithdrawalsPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedWithdrawal, setSelectedWithdrawal] = useState<Withdrawal | null>(null);
   
   const queryClient = useQueryClient();
-  const { register, handleSubmit, reset } = useForm();
+  const { register, handleSubmit, reset } = useForm<WithdrawalFormValues>();
+  const { user } = useAuthStore();
+  const role = user?.role?.toLowerCase() || '';
+  const isSuperAdmin = role === 'super_admin';
 
   const { data: withdrawals = [], isLoading, refetch } = useQuery({
     queryKey: ['withdrawals-admin'],
@@ -59,18 +73,23 @@ export default function WithdrawalsPage() {
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      await apiClient.delete(`/withdrawals/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['withdrawals-admin'] });
-    },
-  });
+  // Reserved for future use (e.g. allowing super admins to delete withdrawals)
+  // const deleteMutation = useMutation({
+  //   mutationFn: async (id: string) => {
+  //     await apiClient.delete(`/withdrawals/${id}`);
+  //   },
+  //   onSuccess: () => {
+  //     queryClient.invalidateQueries({ queryKey: ['withdrawals-admin'] });
+  //   },
+  // });
 
   const updateMutation = useMutation({
-    mutationFn: async (data: any) => {
-      const { id, ...updateData } = data;
+    mutationFn: async (data: WithdrawalFormValues) => {
+      const { id, amount, ...rest } = data;
+      const updateData = {
+        ...rest,
+        amount: parseFloat(amount),
+      };
       const response = await apiClient.put(`/withdrawals/${id}`, updateData);
       return response.data;
     },
@@ -83,17 +102,26 @@ export default function WithdrawalsPage() {
 
   useEffect(() => {
     if (isEditModalOpen && selectedWithdrawal) {
-      reset(selectedWithdrawal);
+      reset({
+        id: selectedWithdrawal.id,
+        businessId: selectedWithdrawal.businessId,
+        amount: String(selectedWithdrawal.amount),
+        status: selectedWithdrawal.status,
+        accountName: selectedWithdrawal.accountName,
+        accountNumber: selectedWithdrawal.accountNumber,
+        bankName: selectedWithdrawal.bankName,
+      });
     }
   }, [isEditModalOpen, selectedWithdrawal, reset]);
 
   const handleEdit = (withdrawal: Withdrawal) => {
+    if (!isSuperAdmin) return;
     setSelectedWithdrawal(withdrawal);
     setIsEditModalOpen(true);
   };
 
-  const onUpdateSubmit = (data: any) => {
-    data.amount = parseFloat(data.amount);
+  const onUpdateSubmit = (data: WithdrawalFormValues) => {
+    if (!isSuperAdmin) return;
     updateMutation.mutate(data);
   };
 
@@ -119,29 +147,35 @@ export default function WithdrawalsPage() {
       ),
     },
     { key: 'createdAt', label: 'Requested', sortable: true, render: (w) => formatDate(w.createdAt) },
-    {
-      key: 'actions',
-      label: 'Actions',
-      render: (w) => (
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={() => handleEdit(w)}
-            className="text-blue-600 hover:text-blue-900"
-          >
-            <Edit className="w-4 h-4" />
-          </button>
-        </div>
-      ),
-    },
+    ...(isSuperAdmin
+      ? [
+          {
+            key: 'actions',
+            label: 'Actions',
+            render: (w: Withdrawal) => (
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => handleEdit(w)}
+                  className="text-blue-600 hover:text-blue-900"
+                >
+                  <Edit className="w-4 h-4" />
+                </button>
+              </div>
+            ),
+          } as Column<Withdrawal>,
+        ]
+      : []),
   ];
 
   const handleApprove = (withdrawal: Withdrawal) => {
+    if (!isSuperAdmin) return;
     if (confirm(`Approve withdrawal of ${formatCurrency(withdrawal.amount)} to ${withdrawal.accountName}?`)) {
       approveMutation.mutate(withdrawal.id);
     }
   };
 
   const handleDecline = (withdrawal: Withdrawal) => {
+    if (!isSuperAdmin) return;
     if (confirm(`Decline withdrawal of ${formatCurrency(withdrawal.amount)}?`)) {
       declineMutation.mutate(withdrawal.id);
     }
@@ -152,7 +186,11 @@ export default function WithdrawalsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Withdrawals Management</h1>
-          <p className="text-gray-600 mt-1">Approve or decline withdrawal requests</p>
+          <p className="text-gray-600 mt-1">
+            {isSuperAdmin
+              ? 'Approve or decline withdrawal requests'
+              : 'View withdrawal requests (financial actions are restricted to super admins)'}
+          </p>
         </div>
         <Button variant="secondary" onClick={() => refetch()}>
           <RefreshCw className="w-4 h-4 mr-2" />
@@ -171,7 +209,7 @@ export default function WithdrawalsPage() {
                 columns={columns}
                 searchPlaceholder="Search withdrawals..."
               />
-              {withdrawals.filter((w: Withdrawal) => w.status === 'pending').length > 0 && (
+              {isSuperAdmin && withdrawals.filter((w: Withdrawal) => w.status === 'pending').length > 0 && (
                 <div className="mt-6">
                   <h3 className="text-lg font-semibold mb-4">Pending Withdrawals</h3>
                   <div className="space-y-3">
@@ -208,6 +246,7 @@ export default function WithdrawalsPage() {
         title="Edit Withdrawal"
       >
         <form key={selectedWithdrawal?.id} onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
+          <input type="hidden" {...register('id')} />
           <div className="grid grid-cols-2 gap-4">
             <Input
               label="Amount"

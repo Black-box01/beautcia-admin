@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
@@ -22,7 +22,7 @@ const navigation = [
   { name: 'Declined', href: '/dashboard/declined', icon: XCircle },
   { name: 'Staff', href: '/dashboard/staff', icon: UserCog },
   { name: 'Reviews', href: '/dashboard/reviews', icon: Star },
-  { name: 'Withdrawals', href: '/dashboard/withdrawals', icon: CreditCard },
+  { name: 'Withdrawals', href: '/dashboard/withdrawals', icon: CreditCard, financial: true },
   { name: 'Support', href: '/dashboard/support', icon: MessageSquare },
 ];
 
@@ -30,45 +30,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout, setAuth, _hasHydrated } = useAuthStore();
-  const [isAuthorized, setIsAuthorized] = useState(false);
+  const { user, token, logout, setAuth, _hasHydrated } = useAuthStore();
+
+  const isAuthorized = useMemo(() => {
+    if (!user) return false;
+    const role = user.role?.toLowerCase() || '';
+    return role === 'admin' || role === 'super_admin';
+  }, [user]);
 
   useEffect(() => {
-    if (_hasHydrated) {
-      if (!user) {
-        // If no user in state, check if we have a token in localStorage
-        const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') : null;
-        
-        if (token) {
-          // Attempt to restore session by fetching user profile
-          apiClient.get('/users/profile')
-            .then(res => {
-              const userData = res.data;
-              if (userData.role?.toLowerCase() === 'admin') {
-                setAuth(userData, token);
-                setIsAuthorized(true);
-              } else {
-                logout();
-                router.push('/login');
-              }
-            })
-            .catch((error) => {
-              console.error('Session restoration failed:', error);
-              logout();
-              router.push('/login');
-            });
-          return; // Don't redirect yet, wait for fetch
-        }
-        
+    if (!_hasHydrated || user || !token) {
+      if (!_hasHydrated) return;
+      if (!token) {
         router.push('/login');
-      } else if (user.role?.toLowerCase() !== 'admin') {
-         logout();
-         router.push('/login');
-      } else {
-        setIsAuthorized(true);
       }
+      return;
     }
-  }, [user, _hasHydrated, router, logout, setAuth]);
+
+    apiClient
+      .get('/users/profile')
+      .then((res) => {
+        const userData = res.data;
+        const role = userData.role?.toLowerCase() || '';
+        if (role === 'admin' || role === 'super_admin') {
+          setAuth(userData, token);
+        } else {
+          logout();
+          router.push('/login');
+        }
+      })
+      .catch((error) => {
+        console.error('Session restoration failed:', error);
+        logout();
+        router.push('/login');
+      });
+  }, [_hasHydrated, user, token, router, logout, setAuth]);
 
   const handleLogout = () => {
     logout();
