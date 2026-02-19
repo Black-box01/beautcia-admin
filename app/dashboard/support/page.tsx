@@ -1,14 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { DataTable, Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { formatDate } from '@/lib/utils';
-import { RefreshCw, MessageSquare } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 
 interface SupportMessage {
   id: string;
@@ -23,6 +22,8 @@ interface SupportMessage {
 export default function SupportPage() {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
   const queryClient = useQueryClient();
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -63,36 +64,81 @@ export default function SupportPage() {
     },
   });
 
-  const columns: Column<SupportMessage>[] = [
-    { key: 'user', label: 'User', render: (m) => m.user?.name || 'N/A' },
-    { key: 'message', label: 'Message', render: (m) => m.message.slice(0, 50) + (m.message.length > 50 ? '...' : '') },
-    {
-      key: 'priority',
-      label: 'Priority',
-      sortable: true,
-      render: (m) => (
-        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-          m.priority === 'high' ? 'bg-red-100 text-red-800' :
-          m.priority === 'normal' ? 'bg-blue-100 text-blue-800' :
-          'bg-gray-100 text-gray-800'
-        }`}>
-          {m.priority}
-        </span>
-      ),
-    },
-    {
-      key: 'isRead',
-      label: 'Status',
-      render: (m) => (
-        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-          m.isRead ? 'bg-gray-100 text-gray-800' : 'bg-green-100 text-green-800'
-        }`}>
-          {m.isRead ? 'Read' : 'Unread'}
-        </span>
-      ),
-    },
-    { key: 'timestamp', label: 'Received', sortable: true, render: (m) => formatDate(m.timestamp) },
-  ];
+  const conversations = useMemo(() => {
+    const byUser: Record<
+      string,
+      {
+        userId: string;
+        name: string;
+        email: string;
+        lastMessage: SupportMessage;
+        unreadCount: number;
+      }
+    > = {};
+
+    messages.forEach((m) => {
+      const existing = byUser[m.userId];
+      if (!existing) {
+        byUser[m.userId] = {
+          userId: m.userId,
+          name: m.user?.name || 'Unknown user',
+          email: m.user?.email || '',
+          lastMessage: m,
+          unreadCount: m.isRead ? 0 : 1,
+        };
+      } else {
+        if (new Date(m.timestamp) > new Date(existing.lastMessage.timestamp)) {
+          existing.lastMessage = m;
+        }
+        if (!m.isRead) {
+          existing.unreadCount += 1;
+        }
+      }
+    });
+
+    const list = Object.values(byUser);
+
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase();
+      return list.filter((c) => {
+        return (
+          c.name.toLowerCase().includes(term) ||
+          c.email.toLowerCase().includes(term) ||
+          c.lastMessage.message.toLowerCase().includes(term)
+        );
+      });
+    }
+
+    return list.sort(
+      (a, b) =>
+        new Date(b.lastMessage.timestamp).getTime() -
+        new Date(a.lastMessage.timestamp).getTime(),
+    );
+  }, [messages, searchTerm]);
+
+  useEffect(() => {
+    if (!selectedUserId && conversations.length > 0) {
+      setSelectedUserId(conversations[0].userId);
+    }
+  }, [conversations, selectedUserId]);
+
+  const selectedConversation = conversations.find(
+    (c) => c.userId === selectedUserId,
+  );
+
+  const selectedUserMessages = useMemo(
+    () =>
+      selectedUserId
+        ? messages
+            .filter((m) => m.userId === selectedUserId)
+            .sort(
+              (a, b) =>
+                new Date(a.timestamp).getTime() -
+                new Date(b.timestamp).getTime(),
+            )
+        : [],
+    [messages, selectedUserId],
+  );
 
   const handleView = (message: SupportMessage) => {
     setSelectedMessage(message);
@@ -120,7 +166,9 @@ export default function SupportPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Support Messages</h1>
-          <p className="text-gray-600 mt-1">Manage customer support requests</p>
+          <p className="text-gray-600 mt-1">
+            Chat with users and manage support requests
+          </p>
         </div>
         <Button variant="secondary" onClick={() => refetch()}>
           <RefreshCw className="w-4 h-4 mr-2" />
@@ -131,7 +179,9 @@ export default function SupportPage() {
       <div className="grid grid-cols-3 gap-6">
         <div className="bg-white p-6 rounded-lg shadow">
           <p className="text-sm text-gray-600">Total Messages</p>
-          <p className="text-3xl font-bold text-gray-900 mt-2">{messages.length}</p>
+          <p className="text-3xl font-bold text-gray-900 mt-2">
+            {messages.length}
+          </p>
         </div>
         <div className="bg-white p-6 rounded-lg shadow">
           <p className="text-sm text-gray-600">Unread Messages</p>
@@ -142,7 +192,11 @@ export default function SupportPage() {
         <div className="bg-white p-6 rounded-lg shadow">
           <p className="text-sm text-gray-600">High Priority</p>
           <p className="text-3xl font-bold text-red-600 mt-2">
-            {messages.filter((m: SupportMessage) => m.priority === 'high').length}
+            {
+              messages.filter(
+                (m: SupportMessage) => m.priority === 'high',
+              ).length
+            }
           </p>
         </div>
       </div>
@@ -155,28 +209,196 @@ export default function SupportPage() {
             <div className="text-center py-8 text-red-500">
               Failed to load support messages
             </div>
+          ) : messages.length === 0 ? (
+            <div className="text-center py-16 text-gray-500">
+              No support messages yet.
+            </div>
           ) : (
-            <DataTable
-              data={messages}
-              columns={columns}
-              onEdit={handleView}
-              onDelete={handleDelete}
-              searchPlaceholder="Search messages..."
-            />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="space-y-4 lg:border-r lg:pr-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    Conversations
+                  </h2>
+                  <span className="text-xs text-gray-500">
+                    {conversations.length} users
+                  </span>
+                </div>
+                <div>
+                  <input
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search by user or message..."
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  />
+                </div>
+                <div className="space-y-2 max-h-[480px] overflow-y-auto pr-2">
+                  {conversations.map((conv) => (
+                    <button
+                      key={conv.userId}
+                      type="button"
+                      onClick={() => setSelectedUserId(conv.userId)}
+                      className={`w-full flex items-start gap-3 rounded-lg px-3 py-3 text-left transition ${
+                        conv.userId === selectedUserId
+                          ? 'bg-indigo-50 border border-indigo-100'
+                          : 'hover:bg-gray-50 border border-transparent'
+                      }`}
+                    >
+                      <div className="h-10 w-10 flex items-center justify-center rounded-full bg-indigo-100 text-indigo-700 text-sm font-semibold">
+                        {conv.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium text-gray-900 truncate">
+                            {conv.name}
+                          </p>
+                          <span className="text-xs text-gray-400 whitespace-nowrap">
+                            {formatDate(conv.lastMessage.timestamp)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-gray-500 truncate">
+                          {conv.lastMessage.message}
+                        </p>
+                        <div className="mt-1 flex items-center gap-2">
+                          {conv.unreadCount > 0 && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-[11px] font-medium">
+                              {conv.unreadCount} unread
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                              conv.lastMessage.priority === 'high'
+                                ? 'bg-red-100 text-red-700'
+                                : conv.lastMessage.priority === 'normal'
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-gray-100 text-gray-700'
+                            }`}
+                          >
+                            {conv.lastMessage.priority}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-2 flex flex-col">
+                {selectedConversation ? (
+                  <>
+                    <div className="flex items-center justify-between border-b pb-3 mb-4">
+                      <div>
+                        <h2 className="text-lg font-semibold text-gray-900">
+                          {selectedConversation.name}
+                        </h2>
+                        <p className="text-sm text-gray-500">
+                          {selectedConversation.email ||
+                            'No email address on file'}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-xs text-gray-500">
+                          {selectedConversation.unreadCount} unread in this
+                          thread
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Latest:{' '}
+                          {formatDate(selectedConversation.lastMessage.timestamp)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 flex flex-col justify-end">
+                      <div className="space-y-4 max-h-[480px] overflow-y-auto pr-2">
+                        {selectedUserMessages.map((m) => (
+                          <div
+                            key={m.id}
+                            className="flex items-start justify-between gap-3"
+                          >
+                            <div className="flex-1 max-w-xl">
+                              <button
+                                type="button"
+                                onClick={() => handleView(m)}
+                                className="text-left w-full"
+                              >
+                                <div
+                                  className={`inline-block rounded-2xl px-4 py-2 ${
+                                    m.isRead
+                                      ? 'bg-gray-50'
+                                      : 'bg-indigo-50'
+                                  }`}
+                                >
+                                  <p className="text-sm text-gray-900 whitespace-pre-wrap">
+                                    {m.message}
+                                  </p>
+                                </div>
+                                <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                                  <span>{formatDate(m.timestamp)}</span>
+                                  <span>•</span>
+                                  <span>
+                                    {m.isRead ? 'Read' : 'Unread'}
+                                  </span>
+                                  <span>•</span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                                      m.priority === 'high'
+                                        ? 'bg-red-100 text-red-700'
+                                        : m.priority === 'normal'
+                                        ? 'bg-blue-100 text-blue-700'
+                                        : 'bg-gray-100 text-gray-700'
+                                    }`}
+                                  >
+                                    {m.priority}
+                                  </span>
+                                </div>
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(m)}
+                              className="text-xs text-red-500 hover:text-red-700"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center h-[320px] text-gray-500">
+                    Select a conversation to view messages
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>
 
-      <Modal isOpen={isDetailModalOpen} onClose={() => setIsDetailModalOpen(false)} title="Support Message Details" size="md">
+      <Modal
+        isOpen={isDetailModalOpen}
+        onClose={() => setIsDetailModalOpen(false)}
+        title="Support Message Details"
+        size="md"
+      >
         {selectedMessage && (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">From</label>
-              <p className="text-gray-900">{selectedMessage.user?.name} ({selectedMessage.user?.email})</p>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                From
+              </label>
+              <p className="text-gray-900">
+                {selectedMessage.user?.name} ({selectedMessage.user?.email})
+              </p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Received</label>
-              <p className="text-gray-900">{formatDate(selectedMessage.timestamp)}</p>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Received
+              </label>
+              <p className="text-gray-900">
+                {formatDate(selectedMessage.timestamp)}
+              </p>
             </div>
             <Select
               label="Priority"
@@ -189,9 +411,13 @@ export default function SupportPage() {
               ]}
             />
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Message</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Message
+              </label>
               <div className="p-4 bg-gray-50 rounded-lg">
-                <p className="text-gray-900 whitespace-pre-wrap">{selectedMessage.message}</p>
+                <p className="text-gray-900 whitespace-pre-wrap">
+                  {selectedMessage.message}
+                </p>
               </div>
             </div>
           </div>
