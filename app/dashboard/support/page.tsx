@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { DataTable, Column } from '@/components/ui/data-table';
@@ -25,7 +25,7 @@ export default function SupportPage() {
   const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(null);
   const queryClient = useQueryClient();
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['support-messages'],
     queryFn: async () => {
       const response = await apiClient.get('/support/admin/messages');
@@ -33,7 +33,15 @@ export default function SupportPage() {
     },
   });
 
-  const messages: SupportMessage[] = data?.messages || [];
+  const messages: SupportMessage[] = Array.isArray(data)
+    ? (data as SupportMessage[])
+    : ((data as any)?.messages as SupportMessage[]) || [];
+
+  useEffect(() => {
+    if (error) {
+      console.error('[Admin Support] Failed to fetch support messages', error);
+    }
+  }, [error]);
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<SupportMessage> }) => {
@@ -143,6 +151,10 @@ export default function SupportPage() {
         <div className="p-6">
           {isLoading ? (
             <div className="text-center py-8 text-gray-500">Loading...</div>
+          ) : error ? (
+            <div className="text-center py-8 text-red-500">
+              Failed to load support messages
+            </div>
           ) : (
             <DataTable
               data={messages}
