@@ -39,8 +39,21 @@ export default function LoginPage() {
       console.log('[Login] Redirecting to dashboard');
       router.push('/dashboard');
     },
-    onError: (error: any) => {
-      setError(error.response?.data?.message || 'Login failed. Please check your credentials.');
+    onError: (error: unknown) => {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'response' in error &&
+        (error as { response?: { data?: { message?: string } } }).response?.data
+          ?.message
+      ) {
+        setError(
+          (error as { response?: { data?: { message?: string } } }).response
+            ?.data?.message || 'Login failed. Please check your credentials.',
+        );
+        return;
+      }
+      setError('Login failed. Please check your credentials.');
     },
   });
 
