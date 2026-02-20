@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { formatDate } from '@/lib/utils';
 import { RefreshCw } from 'lucide-react';
+import { useAuthStore } from '@/lib/store';
 
 interface SupportMessage {
   id: string;
   userId: string;
+  senderId?: string;
   message: string;
   isRead: boolean;
   priority: string;
@@ -26,6 +28,7 @@ export default function SupportPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [replyText, setReplyText] = useState('');
   const queryClient = useQueryClient();
+  const { user: adminUser } = useAuthStore();
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['support-messages'],
@@ -37,7 +40,9 @@ export default function SupportPage() {
 
   const messages: SupportMessage[] = Array.isArray(data)
     ? (data as SupportMessage[])
-    : ((data as any)?.messages as SupportMessage[]) || [];
+    : ((data as { messages?: SupportMessage[] })?.messages as
+        | SupportMessage[]
+        | undefined) || [];
 
   useEffect(() => {
     if (error) {
@@ -136,12 +141,6 @@ export default function SupportPage() {
         new Date(a.lastMessage.timestamp).getTime(),
     );
   }, [messages, searchTerm]);
-
-  useEffect(() => {
-    if (!selectedUserId && conversations.length > 0) {
-      setSelectedUserId(conversations[0].userId);
-    }
-  }, [conversations, selectedUserId]);
 
   const selectedConversation = conversations.find(
     (c) => c.userId === selectedUserId,
@@ -331,58 +330,90 @@ export default function SupportPage() {
 
                     <div className="flex-1 flex flex-col justify-end">
                       <div className="space-y-4 max-h-[480px] overflow-y-auto pr-2">
-                        {selectedUserMessages.map((m) => (
-                          <div
-                            key={m.id}
-                            className="flex items-start justify-between gap-3"
-                          >
-                            <div className="flex-1 max-w-xl">
-                              <button
-                                type="button"
-                                onClick={() => handleView(m)}
-                                className="text-left w-full"
-                              >
-                                <div
-                                  className={`inline-block rounded-2xl px-4 py-2 ${
-                                    m.isRead
-                                      ? 'bg-gray-50'
-                                      : 'bg-indigo-50'
+                        {selectedUserMessages.map((m) => {
+                          const adminId = adminUser?.id;
+                          const isAdminMessage = adminId
+                            ? m.senderId === adminId
+                            : m.senderId && m.senderId !== m.userId;
+
+                          return (
+                            <div
+                              key={m.id}
+                              className={`flex items-start gap-3 ${
+                                isAdminMessage ? 'justify-end' : 'justify-start'
+                              }`}
+                            >
+                              {!isAdminMessage && (
+                                <div className="h-8 w-8 flex items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">
+                                  {selectedConversation?.name
+                                    ?.charAt(0)
+                                    .toUpperCase() || 'U'}
+                                </div>
+                              )}
+                              <div className="flex flex-col max-w-xl">
+                                <button
+                                  type="button"
+                                  onClick={() => handleView(m)}
+                                  className={`text-left w-full ${
+                                    isAdminMessage ? 'items-end' : 'items-start'
                                   }`}
                                 >
-                                  <p className="text-sm text-gray-900 whitespace-pre-wrap">
-                                    {m.message}
-                                  </p>
-                                </div>
-                                <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
-                                  <span>{formatDate(m.timestamp)}</span>
-                                  <span>•</span>
-                                  <span>
-                                    {m.isRead ? 'Read' : 'Unread'}
-                                  </span>
-                                  <span>•</span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                      m.priority === 'high'
-                                        ? 'bg-red-100 text-red-700'
-                                        : m.priority === 'normal'
-                                        ? 'bg-blue-100 text-blue-700'
-                                        : 'bg-gray-100 text-gray-700'
+                                  <div
+                                    className={`inline-block rounded-2xl px-4 py-2 ${
+                                      isAdminMessage
+                                        ? 'bg-indigo-600 text-white'
+                                        : m.isRead
+                                        ? 'bg-gray-50 text-gray-900'
+                                        : 'bg-indigo-50 text-gray-900'
                                     }`}
                                   >
-                                    {m.priority}
-                                  </span>
-                                </div>
+                                    <p className="text-sm whitespace-pre-wrap">
+                                      {m.message}
+                                    </p>
+                                  </div>
+                                  <div
+                                    className={`mt-1 flex items-center gap-2 text-xs ${
+                                      isAdminMessage
+                                        ? 'text-gray-200 justify-end'
+                                        : 'text-gray-500'
+                                    }`}
+                                  >
+                                    <span>{formatDate(m.timestamp)}</span>
+                                    <span>•</span>
+                                    <span>
+                                      {m.isRead ? 'Read' : 'Unread'}
+                                    </span>
+                                    <span>•</span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                                        m.priority === 'high'
+                                          ? isAdminMessage
+                                            ? 'bg-red-500 text-white'
+                                            : 'bg-red-100 text-red-700'
+                                          : m.priority === 'normal'
+                                          ? isAdminMessage
+                                            ? 'bg-blue-500 text-white'
+                                            : 'bg-blue-100 text-blue-700'
+                                          : isAdminMessage
+                                          ? 'bg-gray-500 text-white'
+                                          : 'bg-gray-100 text-gray-700'
+                                      }`}
+                                    >
+                                      {m.priority}
+                                    </span>
+                                  </div>
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(m)}
+                                className="text-xs text-red-500 hover:text-red-700"
+                              >
+                                Delete
                               </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(m)}
-                              className="text-xs text-red-500 hover:text-red-700"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                       <div className="mt-4 border-t pt-3">
                         <div className="flex items-center gap-2">
