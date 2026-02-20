@@ -23,8 +23,9 @@ export default function LoginPage() {
     },
     onSuccess: async (data) => {
       console.log('[Login] Response data:', data);
-      if (data.user.role?.toLowerCase() !== 'admin') {
-        setError('Access denied. Admin privileges required.');
+      const role = data.user.role?.toLowerCase() || '';
+      if (!['admin', 'super_admin'].includes(role)) {
+        setError('Access denied. Admin access required.');
         return;
       }
       console.log('[Login] Setting auth with user:', data.user);
