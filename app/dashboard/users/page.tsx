@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { useAuthStore } from '@/lib/store';
 
 interface User {
   id: string;
@@ -31,6 +32,7 @@ export default function UsersPage() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuthStore();
 
   const { 
     register: registerCreate, 
@@ -74,6 +76,17 @@ export default function UsersPage() {
       return response.data;
     },
   });
+
+  const roleOptions = [
+    { value: 'client', label: 'Client' },
+    { value: 'business', label: 'Business' },
+    { value: 'admin', label: 'Admin' },
+    { value: 'support', label: 'Support' },
+    ...(currentUser?.role === 'super_admin' ? [{ value: 'super_admin', label: 'Super Admin' }] : [])
+  ];
+
+  // Filter out the specific user from the list
+  const filteredUsers = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
 
   const createMutation = useMutation({
     mutationFn: async (data: Partial<User>) => {
@@ -266,7 +279,7 @@ export default function UsersPage() {
             <div className="text-center py-8 text-gray-500">Loading...</div>
           ) : (
             <DataTable
-              data={users}
+              data={filteredUsers}
               columns={columns}
               onEdit={handleEdit}
               onDelete={handleDelete}
@@ -285,13 +298,7 @@ export default function UsersPage() {
           <Select
             label="Role"
             {...registerCreate('role', { required: true })}
-            options={[
-              { value: 'client', label: 'Client' },
-              { value: 'business', label: 'Business' },
-              { value: 'admin', label: 'Admin' },
-              { value: 'super_admin', label: 'Super Admin' },
-              { value: 'support', label: 'Support' },
-            ]}
+            options={roleOptions}
             error={errorsCreate.role?.message || (errorsCreate.role ? 'Role is required' : '')}
           />
           <Input label="Balance" type="number" step="0.01" {...registerCreate('balance')} placeholder="0.00" />
@@ -327,13 +334,7 @@ export default function UsersPage() {
             <Select
               label="Role"
               {...registerEdit('role')}
-              options={[
-                { value: 'client', label: 'Client' },
-                { value: 'business', label: 'Business' },
-                { value: 'admin', label: 'Admin' },
-                { value: 'super_admin', label: 'Super Admin' },
-                { value: 'support', label: 'Support' },
-              ]}
+              options={roleOptions}
             />
             <Select
               label="Email Verified"
