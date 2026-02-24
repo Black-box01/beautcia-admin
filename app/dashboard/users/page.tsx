@@ -32,17 +32,38 @@ export default function UsersPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const queryClient = useQueryClient();
 
-  const { register, handleSubmit, reset, setValue } = useForm<Partial<User> & { password?: string }>();
+  const { 
+    register: registerCreate, 
+    handleSubmit: handleSubmitCreate, 
+    reset: resetCreate,
+    formState: { errors: errorsCreate } 
+  } = useForm<Partial<User> & { password?: string }>({
+    mode: 'onChange'
+  });
+
+  const { 
+    register: registerEdit, 
+    handleSubmit: handleSubmitEdit, 
+    reset: resetEdit,
+    formState: { errors: errorsEdit } 
+  } = useForm<Partial<User> & { password?: string }>({
+    mode: 'onChange'
+  });
 
   // Reset form when edit modal opens
   useEffect(() => {
     if (isEditModalOpen && selectedUser) {
-      reset({
+      // Clear any previous errors
+      resetEdit(undefined, { keepValues: false });
+      
+      // Set new values
+      resetEdit({
         ...selectedUser,
+        phoneNumber: selectedUser.phoneNumber || '',
         isEmailVerified: String(selectedUser.isEmailVerified) as any,
       });
     }
-  }, [isEditModalOpen, selectedUser, reset]);
+  }, [isEditModalOpen, selectedUser, resetEdit]);
 
   const { data: users = [], isLoading, refetch } = useQuery({
     queryKey: ['users'],
@@ -62,7 +83,7 @@ export default function UsersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setIsCreateModalOpen(false);
-      reset();
+      resetCreate();
     },
   });
 
@@ -75,7 +96,11 @@ export default function UsersPage() {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setIsEditModalOpen(false);
       setSelectedUser(null);
-      reset();
+      resetEdit();
+    },
+    onError: (error) => {
+      console.error('Failed to update user:', error);
+      alert('Failed to update user. Please check the console for details.');
     },
   });
 
@@ -116,14 +141,16 @@ export default function UsersPage() {
       render: (user) => (
         <span
           className={`px-2 py-1 text-xs font-medium rounded-full ${
-            user.role === 'admin'
+            user.role === 'super_admin'
+              ? 'bg-red-100 text-red-800'
+              : user.role === 'admin'
               ? 'bg-purple-100 text-purple-800'
               : user.role === 'business'
               ? 'bg-blue-100 text-blue-800'
               : 'bg-gray-100 text-gray-800'
           }`}
         >
-          {user.role}
+          {user.role === 'super_admin' ? 'Super Admin' : user.role}
         </span>
       ),
     },
@@ -171,8 +198,9 @@ export default function UsersPage() {
 
   const handleEdit = (user: User) => {
     setSelectedUser(user);
-    reset({
+    resetEdit({
       ...user,
+      phoneNumber: user.phoneNumber || '',
       isEmailVerified: String(user.isEmailVerified) as any,
     });
     setIsEditModalOpen(true);
@@ -194,6 +222,7 @@ export default function UsersPage() {
   };
 
   const onSubmitEdit = (data: Partial<User>) => {
+    console.log('Edit form submitted with data:', data);
     if (selectedUser) {
       // Cast boolean fields and numbers
       const formattedData = {
@@ -201,7 +230,10 @@ export default function UsersPage() {
         isEmailVerified: String(data.isEmailVerified) === 'true',
         balance: data.balance ? parseFloat(data.balance as any) : 0,
       };
+      console.log('Formatted data for update:', formattedData);
       updateMutation.mutate({ id: selectedUser.id, data: formattedData });
+    } else {
+      console.error('No user selected for edit');
     }
   };
 
@@ -246,21 +278,23 @@ export default function UsersPage() {
       </div>
 
       <Modal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} title="Add New User" size="md">
-        <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4">
-          <Input label="Name" {...register('name', { required: true })} placeholder="Enter name" />
-          <Input label="Email" type="email" {...register('email', { required: true })} placeholder="Enter email" />
-          <Input label="Password" type="password" {...register('password', { required: true })} placeholder="Enter password" />
+        <form onSubmit={handleSubmitCreate(onSubmitCreate)} className="space-y-4">
+          <Input label="Name" {...registerCreate('name', { required: true })} placeholder="Enter name" error={errorsCreate.name?.message || (errorsCreate.name ? 'Name is required' : '')} />
+          <Input label="Email" type="email" {...registerCreate('email', { required: true })} placeholder="Enter email" error={errorsCreate.email?.message || (errorsCreate.email ? 'Email is required' : '')} />
+          <Input label="Password" type="password" {...registerCreate('password', { required: true })} placeholder="Enter password" error={errorsCreate.password?.message || (errorsCreate.password ? 'Password is required' : '')} />
           <Select
             label="Role"
-            {...register('role', { required: true })}
+            {...registerCreate('role', { required: true })}
             options={[
               { value: 'client', label: 'Client' },
               { value: 'business', label: 'Business' },
               { value: 'admin', label: 'Admin' },
+              { value: 'super_admin', label: 'Super Admin' },
               { value: 'support', label: 'Support' },
             ]}
+            error={errorsCreate.role?.message || (errorsCreate.role ? 'Role is required' : '')}
           />
-          <Input label="Balance" type="number" step="0.01" {...register('balance')} placeholder="0.00" />
+          <Input label="Balance" type="number" step="0.01" {...registerCreate('balance')} placeholder="0.00" />
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
               Cancel
@@ -273,29 +307,37 @@ export default function UsersPage() {
       </Modal>
 
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit User" size="md">
-        <form key={selectedUser?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+        <form 
+          key={selectedUser?.id} 
+          onSubmit={(e) => {
+            console.log('Form submit triggered');
+            handleSubmitEdit(onSubmitEdit, (errors) => console.log('Form errors:', errors))(e);
+          }} 
+          className="space-y-4"
+        >
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Name" {...register('name')} placeholder="Enter name" />
-            <Input label="Email" type="email" {...register('email')} placeholder="Enter email" />
+            <Input label="Name" {...registerEdit('name')} placeholder="Enter name" />
+            <Input label="Email" type="email" {...registerEdit('email')} placeholder="Enter email" />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Phone Number" {...register('phoneNumber')} placeholder="Enter phone number" />
-            <Input label="Profile Image URL" {...register('profileImageUrl')} placeholder="URL to profile image" />
+            <Input label="Phone Number" {...registerEdit('phoneNumber')} placeholder="Enter phone number" />
+            <Input label="Profile Image URL" {...registerEdit('profileImageUrl')} placeholder="URL to profile image" />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Select
               label="Role"
-              {...register('role')}
+              {...registerEdit('role')}
               options={[
                 { value: 'client', label: 'Client' },
                 { value: 'business', label: 'Business' },
                 { value: 'admin', label: 'Admin' },
+                { value: 'super_admin', label: 'Super Admin' },
                 { value: 'support', label: 'Support' },
               ]}
             />
             <Select
               label="Email Verified"
-              {...register('isEmailVerified')}
+              {...registerEdit('isEmailVerified')}
               options={[
                 { value: 'true', label: 'Verified' },
                 { value: 'false', label: 'Pending' },
@@ -303,8 +345,8 @@ export default function UsersPage() {
             />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Balance" type="number" step="0.01" {...register('balance')} placeholder="0.00" />
-            <Input label="Push Token" {...register('pushToken')} placeholder="Expo push token" />
+            <Input label="Balance" type="number" step="0.01" {...registerEdit('balance')} placeholder="0.00" />
+            <Input label="Push Token" {...registerEdit('pushToken')} placeholder="Expo push token" />
           </div>
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
