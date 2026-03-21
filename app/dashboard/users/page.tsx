@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, Users, Copy } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useAuthStore } from '@/lib/store';
 
@@ -24,12 +24,16 @@ interface User {
   createdAt: string;
   profileImageUrl?: string;
   pushToken?: string;
+  referralCode?: string;
+  referredBy?: string;
 }
 
 export default function UsersPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isReferralsModalOpen, setIsReferralsModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [userReferrals, setUserReferrals] = useState<any[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
@@ -75,6 +79,17 @@ export default function UsersPage() {
       console.log('Users fetched:', response.data?.length || 0);
       return response.data;
     },
+  });
+
+  // Fetch user referrals
+  const { refetch: fetchReferrals } = useQuery({
+    queryKey: ['userReferrals', selectedUser?.id],
+    queryFn: async () => {
+      if (!selectedUser?.id) return [];
+      const response = await apiClient.get(`/users/${selectedUser.id}/referrals`);
+      return response.data || [];
+    },
+    enabled: false,
   });
 
   const roleOptions = [
@@ -148,6 +163,41 @@ export default function UsersPage() {
     },
     { key: 'email', label: 'Email', sortable: true },
     {
+      key: 'referralCode',
+      label: 'Referral Code',
+      render: (user) => user.referralCode ? (
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-sm bg-purple-100 text-purple-800 px-2 py-1 rounded">
+            {user.referralCode}
+          </span>
+          <button
+            onClick={() => copyReferralCode(user.referralCode!)}
+            className="text-gray-500 hover:text-gray-700"
+            title="Copy referral code"
+          >
+            <Copy className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
+        <span className="text-gray-400">-</span>
+      ),
+    },
+    {
+      key: 'referrals',
+      label: 'Referrals',
+      render: (user) => (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => handleViewReferrals(user)}
+          className="flex items-center gap-2"
+        >
+          <Users className="w-4 h-4" />
+          <span>View Referrals</span>
+        </Button>
+      ),
+    },
+    {
       key: 'role',
       label: 'Role',
       sortable: true,
@@ -217,6 +267,23 @@ export default function UsersPage() {
       isEmailVerified: String(user.isEmailVerified) as any,
     });
     setIsEditModalOpen(true);
+  };
+
+  const handleViewReferrals = async (user: User) => {
+    setSelectedUser(user);
+    try {
+      const referrals = await fetchReferrals();
+      setUserReferrals(referrals.data || []);
+      setIsReferralsModalOpen(true);
+    } catch (error) {
+      console.error('Error fetching referrals:', error);
+      alert('Failed to load referrals');
+    }
+  };
+
+  const copyReferralCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    alert('Referral code copied to clipboard!');
   };
 
   const handleDelete = async (user: User) => {
@@ -358,6 +425,65 @@ export default function UsersPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Referrals Modal */}
+      <Modal 
+        isOpen={isReferralsModalOpen} 
+        onClose={() => setIsReferralsModalOpen(false)} 
+        title={`Referrals for ${selectedUser?.name}`} 
+        size="lg"
+      >
+        <div className="space-y-4">
+          <div className="bg-purple-50 p-4 rounded-lg">
+            <p className="text-sm text-purple-800">
+              <strong>Referral Code:</strong> {selectedUser?.referralCode || 'N/A'}
+            </p>
+          </div>
+          
+          {userReferrals.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              <Users className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+              <p>No referrals yet</p>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {userReferrals.map((referral: any) => (
+                <div key={referral.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition">
+                  <div className="flex items-center gap-3">
+                    {referral.profileImageUrl ? (
+                      <img src={referral.profileImageUrl} alt={referral.name} className="w-10 h-10 rounded-full" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+                        <span className="text-blue-600 font-semibold text-sm">
+                          {referral.name?.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                    )}
+                    <div>
+                      <p className="font-medium">{referral.name}</p>
+                      <p className="text-sm text-gray-500">{referral.email}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="px-2 py-1 text-xs font-medium rounded-full bg-gray-200 text-gray-700">
+                      {referral.role}
+                    </span>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Joined {formatDate(referral.createdAt)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          
+          <div className="flex justify-end pt-4">
+            <Button onClick={() => setIsReferralsModalOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
