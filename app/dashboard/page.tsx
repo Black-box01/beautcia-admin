@@ -8,7 +8,7 @@ import { Users, Building2, Calendar, DollarSign, TrendingUp, ShoppingBag } from 
 import { formatCurrency } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
 
-const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'];
+const COLORS = ['#B28B53', '#9A7540', '#C9A66B', '#10B981', '#F59E0B', '#EF4444'];
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -60,7 +60,7 @@ export default function DashboardPage() {
     retry: false,
   });
 
-  const totalUsers = users?.length || 0;
+  const totalUsers = Math.max(0, (users?.length || 0) - 1); // Subtract 1 (current admin user)
   const totalBusinesses = businesses?.length || 0;
   const totalBookings = bookings?.length || 0;
 

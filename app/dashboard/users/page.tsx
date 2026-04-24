@@ -81,6 +81,24 @@ export default function UsersPage() {
     },
   });
 
+  // Fetch businesses to get actual count
+  const { data: businesses = [] } = useQuery({
+    queryKey: ['businesses'],
+    queryFn: async () => {
+      const response = await apiClient.get('/businesses');
+      return response.data;
+    },
+  });
+
+  // Calculate stats
+  const stats = {
+    total: Math.max(0, users.length - 1), // Subtract 1 (current admin user)
+    clients: users.filter((u: any) => u.role?.toLowerCase() === 'client').length,
+    businesses: businesses.length, // Use actual businesses count
+    admins: users.filter((u: any) => u.role?.toLowerCase() === 'admin').length,
+    superAdmins: Math.max(0, users.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - 1), // Subtract 1
+  };
+
   // Fetch user referrals
   const { refetch: fetchReferrals } = useQuery({
     queryKey: ['userReferrals', selectedUser?.id],
@@ -321,7 +339,12 @@ export default function UsersPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Users Management</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-3xl font-bold text-gray-900">Users Management</h1>
+            <span className="px-3 py-1 bg-[#B28B53]/10 text-[#B28B53] rounded-full text-sm font-semibold">
+              {stats.total} total
+            </span>
+          </div>
           <p className="text-gray-600 mt-1">Manage all platform users</p>
         </div>
         <div className="flex gap-3">
@@ -340,19 +363,86 @@ export default function UsersPage() {
         </div>
       </div>
 
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Total Users</p>
+              <p className="mt-2 text-3xl font-bold text-gray-900">{stats.total}</p>
+            </div>
+            <div className="bg-gradient-to-br from-[#B28B53] to-[#9A7540] rounded-xl p-3 shadow-md">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Clients</p>
+              <p className="mt-2 text-3xl font-bold text-[#10B981]">{stats.clients}</p>
+            </div>
+            <div className="bg-gradient-to-br from-[#10B981] to-[#059669] rounded-xl p-3 shadow-md">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Businesses</p>
+              <p className="mt-2 text-3xl font-bold text-[#3B82F6]">{stats.businesses}</p>
+            </div>
+            <div className="bg-gradient-to-br from-[#3B82F6] to-[#2563EB] rounded-xl p-3 shadow-md">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Admins</p>
+              <p className="mt-2 text-3xl font-bold text-[#8B5CF6]">{stats.admins}</p>
+            </div>
+            <div className="bg-gradient-to-br from-[#8B5CF6] to-[#7C3AED] rounded-xl p-3 shadow-md">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Super Admins</p>
+              <p className="mt-2 text-3xl font-bold text-[#EC4899]">{stats.superAdmins}</p>
+            </div>
+            <div className="bg-gradient-to-br from-[#EC4899] to-[#DB2777] rounded-xl p-3 shadow-md">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="bg-white rounded-lg shadow">
         <div className="p-6">
           {isLoading ? (
             <div className="text-center py-8 text-gray-500">Loading...</div>
           ) : (
-            <DataTable
-              data={filteredUsers}
-              columns={columns}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              searchPlaceholder="Search users..."
-              itemsPerPage={100}
-            />
+            <>
+              {/* Pagination at top */}
+              <div className="mb-4 flex items-center justify-between">
+                <div className="text-sm text-gray-700">
+                  Showing {Math.min(1, filteredUsers.length)} to {Math.min(10, filteredUsers.length)} of {filteredUsers.length} results
+                </div>
+              </div>
+              <DataTable
+                data={filteredUsers}
+                columns={columns}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                searchPlaceholder="Search users..."
+                itemsPerPage={10}
+              />
+            </>
           )}
         </div>
       </div>

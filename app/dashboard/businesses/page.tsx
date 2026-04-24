@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils';
-import { Plus, RefreshCw, CheckCircle, XCircle } from 'lucide-react';
+import { Plus, RefreshCw, CheckCircle, XCircle, Copy } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
 interface Business {
@@ -47,6 +47,7 @@ interface Business {
   idBackUrl?: string;
   facialVerificationUrl?: string;
   galleryImages?: string;
+  _isIncompleteProfile?: boolean; // Flag for incomplete profiles
 }
 
 export default function BusinessesPage() {
@@ -54,6 +55,8 @@ export default function BusinessesPage() {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [profileFilter, setProfileFilter] = useState<'all' | 'complete' | 'incomplete'>('all');
+  const [selectedBusinesses, setSelectedBusinesses] = useState<string[]>([]);
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset, setValue } = useForm<Partial<Business>>();
 
@@ -64,6 +67,60 @@ export default function BusinessesPage() {
       return response.data;
     },
   });
+
+  // Fetch users with role 'business' to show incomplete profiles
+  const { data: businessUsers = [] } = useQuery({
+    queryKey: ['businessUsers'],
+    queryFn: async () => {
+      const response = await apiClient.get('/users');
+      return response.data.filter((user: any) => user.role?.toLowerCase() === 'business');
+    },
+  });
+
+  // Merge businesses with business users who don't have a business profile yet
+  const mergedBusinesses = (() => {
+    const businessIds = new Set(businesses.map((b: Business) => b.ownerId));
+    const incompleteProfiles = businessUsers
+      .filter((user: any) => !businessIds.has(user.id))
+      .map((user: any) => ({
+        id: `user_${user.id}`, // Prefix to distinguish from actual businesses
+        name: user.name || 'Unnamed Business',
+        email: user.email || 'No email',
+        phone: user.phoneNumber || 'No phone',
+        address: '',
+        city: '',
+        state: '',
+        zipCode: '',
+        website: '',
+        location: '',
+        serviceLocation: '',
+        serviceArea: 0,
+        serviceAreas: '',
+        openingHours: '',
+        idType: '',
+        workDays: '',
+        workHours: '',
+        accountName: '',
+        accountNumber: '',
+        bankName: '',
+        balance: 0,
+        rating: 0,
+        reviewCount: 0,
+        confirmed: false,
+        createdAt: user.createdAt,
+        updatedAt: user.createdAt,
+        ownerId: user.id,
+        profileImageUrl: user.profileImageUrl,
+        idFrontUrl: '',
+        idBackUrl: '',
+        facialVerificationUrl: '',
+        galleryImages: '',
+        description: '',
+        _isIncompleteProfile: true, // Flag to identify incomplete profiles
+      }));
+    
+    return [...businesses, ...incompleteProfiles];
+  })();
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<Business> }) => {
@@ -88,7 +145,33 @@ export default function BusinessesPage() {
   });
 
   const columns: Column<Business>[] = [
-    { key: 'name', label: 'Business Name', sortable: true },
+    {
+      key: 'select',
+      label: '',
+      render: (business) => (
+        <input
+          type="checkbox"
+          checked={selectedBusinesses.includes(business.id)}
+          onChange={() => toggleSelection(business.id)}
+          className="w-4 h-4 rounded border-gray-300 text-[#B28B53] focus:ring-[#B28B53] cursor-pointer"
+        />
+      ),
+    },
+    {
+      key: 'name',
+      label: 'Business Name',
+      sortable: true,
+      render: (business) => (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{business.name}</span>
+          {business._isIncompleteProfile && (
+            <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded-full">
+              Incomplete Profile
+            </span>
+          )}
+        </div>
+      ),
+    },
     { key: 'email', label: 'Email', sortable: true },
     { key: 'phone', label: 'Phone' },
     { key: 'city', label: 'City', sortable: true },
@@ -150,6 +233,48 @@ export default function BusinessesPage() {
     }
   };
 
+  // Check if business has complete profile
+  const isProfileComplete = (business: Business) => {
+    if (business._isIncompleteProfile) return false;
+    const requiredFields = ['name', 'email', 'phone', 'address', 'description'];
+    return requiredFields.every(field => business[field as keyof Business]);
+  };
+
+  // Filter businesses based on profile completion
+  const filteredBusinesses = mergedBusinesses.filter((business: Business) => {
+    if (profileFilter === 'complete') return isProfileComplete(business);
+    if (profileFilter === 'incomplete') return !isProfileComplete(business);
+    return true;
+  });
+
+  // Count businesses
+  const completeCount = mergedBusinesses.filter((b: Business) => isProfileComplete(b)).length;
+  const incompleteCount = mergedBusinesses.filter((b: Business) => !isProfileComplete(b)).length;
+
+  // Toggle selection
+  const toggleSelection = (id: string) => {
+    setSelectedBusinesses(prev => 
+      prev.includes(id) ? prev.filter(bId => bId !== id) : [...prev, id]
+    );
+  };
+
+  // Select all
+  const selectAll = () => {
+    if (selectedBusinesses.length === filteredBusinesses.length) {
+      setSelectedBusinesses([]);
+    } else {
+      setSelectedBusinesses(filteredBusinesses.map((b: Business) => b.id));
+    }
+  };
+
+  // Copy selected businesses info
+  const copySelectedInfo = () => {
+    const selected = filteredBusinesses.filter((b: Business) => selectedBusinesses.includes(b.id));
+    const text = selected.map((b: Business) => `${b.name} - ${b.email || 'No email'}`).join('\n');
+    navigator.clipboard.writeText(text);
+    alert(`Copied ${selected.length} business(es) info to clipboard`);
+  };
+
   const onSubmitEdit = (data: Partial<Business>) => {
     if (selectedBusiness) {
       // Cast fields
@@ -169,7 +294,12 @@ export default function BusinessesPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Businesses Management</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-3xl font-bold text-gray-900">Businesses Management</h1>
+            <span className="px-3 py-1 bg-[#B28B53]/10 text-[#B28B53] rounded-full text-sm font-semibold">
+              {mergedBusinesses.length} total
+            </span>
+          </div>
           <p className="text-gray-600 mt-1">Manage all registered businesses</p>
         </div>
         <Button 
@@ -187,15 +317,94 @@ export default function BusinessesPage() {
           {isLoading ? (
             <div className="text-center py-8 text-gray-500">Loading...</div>
           ) : (
-            <DataTable
-              data={businesses}
-              columns={columns}
-              onView={handleView}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              searchPlaceholder="Search businesses..."
-              itemsPerPage={100}
-            />
+            <>
+              {/* Filter Buttons */}
+              <div className="mb-4 flex items-center justify-between flex-wrap gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => { setProfileFilter('all'); setSelectedBusinesses([]); }}
+                    className={`px-4 py-2 rounded-lg font-medium transition-all ${
+                      profileFilter === 'all'
+                        ? 'bg-[#B28B53] text-white shadow-md'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    All ({mergedBusinesses.length})
+                  </button>
+                  <button
+                    onClick={() => { setProfileFilter('complete'); setSelectedBusinesses([]); }}
+                    className={`px-4 py-2 rounded-lg font-medium transition-all ${
+                      profileFilter === 'complete'
+                        ? 'bg-green-600 text-white shadow-md'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    <CheckCircle className="w-4 h-4 inline mr-1" />
+                    Complete ({completeCount})
+                  </button>
+                  <button
+                    onClick={() => { setProfileFilter('incomplete'); setSelectedBusinesses([]); }}
+                    className={`px-4 py-2 rounded-lg font-medium transition-all ${
+                      profileFilter === 'incomplete'
+                        ? 'bg-red-600 text-white shadow-md'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    <XCircle className="w-4 h-4 inline mr-1" />
+                    Incomplete ({incompleteCount})
+                  </button>
+                </div>
+                
+                {/* Selection Controls */}
+                {filteredBusinesses.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={selectAll}
+                      className="text-sm"
+                    >
+                      {selectedBusinesses.length === filteredBusinesses.length ? 'Deselect All' : 'Select All'}
+                    </Button>
+                    {selectedBusinesses.length > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={copySelectedInfo}
+                        className="text-sm"
+                      >
+                        <Copy className="w-4 h-4 mr-1" />
+                        Copy {selectedBusinesses.length} Selected
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Pagination at top */}
+              <div className="mb-4 flex items-center justify-between">
+                <div className="text-sm text-gray-700">
+                  Showing {Math.min(1, filteredBusinesses.length)} to {Math.min(10, filteredBusinesses.length)} of {filteredBusinesses.length} results
+                </div>
+                {selectedBusinesses.length > 0 && (
+                  <div className="text-sm font-medium text-[#B28B53]">
+                    {selectedBusinesses.length} selected
+                  </div>
+                )}
+              </div>
+
+              <DataTable
+                data={filteredBusinesses}
+                columns={columns}
+                onView={handleView}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                searchPlaceholder="Search businesses..."
+                itemsPerPage={10}
+                isLoading={isLoading}
+                emptyMessage="No businesses found"
+              />
+            </>
           )}
         </div>
       </div>

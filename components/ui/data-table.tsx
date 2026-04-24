@@ -21,6 +21,8 @@ interface DataTableProps<T> {
   searchable?: boolean;
   searchPlaceholder?: string;
   itemsPerPage?: number;
+  isLoading?: boolean;
+  emptyMessage?: string;
 }
 
 export function DataTable<T extends { id: string }>({
@@ -32,6 +34,8 @@ export function DataTable<T extends { id: string }>({
   searchable = true,
   searchPlaceholder = 'Search...',
   itemsPerPage = 10,
+  isLoading = false,
+  emptyMessage = 'No data found',
 }: DataTableProps<T>) {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -90,20 +94,20 @@ export function DataTable<T extends { id: string }>({
         </div>
       )}
 
-      <div className="overflow-x-auto border border-gray-200 rounded-lg">
+      <div className="overflow-x-auto border border-gray-200 rounded-xl">
         <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
+          <thead className="bg-gradient-to-r from-[#B28B53]/5 to-[#9A7540]/5">
             <tr>
               {columns.map((column) => (
                 <th
                   key={column.key}
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                  className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-[#B28B53]/10 transition-colors"
                   onClick={() => column.sortable && handleSort(column.key)}
                 >
                   <div className="flex items-center gap-2">
                     {column.label}
                     {column.sortable && sortConfig?.key === column.key && (
-                      <span className="text-blue-600">
+                      <span className="text-[#B28B53] font-bold">
                         {sortConfig.direction === 'asc' ? '↑' : '↓'}
                       </span>
                     )}
@@ -111,25 +115,40 @@ export function DataTable<T extends { id: string }>({
                 </th>
               ))}
               {(onView || onEdit || onDelete) && (
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">
                   Actions
                 </th>
               )}
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {paginatedData.length === 0 ? (
+          <tbody className="bg-white divide-y divide-gray-100">
+            {isLoading ? (
               <tr>
                 <td
                   colSpan={columns.length + (onView || onEdit || onDelete ? 1 : 0)}
-                  className="px-6 py-8 text-center text-gray-500"
+                  className="px-6 py-12 text-center"
                 >
-                  No data found
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="animate-spin rounded-full h-8 w-8 border-4 border-[#B28B53] border-t-transparent" />
+                    <p className="text-gray-500">Loading data...</p>
+                  </div>
+                </td>
+              </tr>
+            ) : paginatedData.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={columns.length + (onView || onEdit || onDelete ? 1 : 0)}
+                  className="px-6 py-12 text-center text-gray-500"
+                >
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-lg font-medium">{emptyMessage}</p>
+                    <p className="text-sm">Try adjusting your search or filters</p>
+                  </div>
                 </td>
               </tr>
             ) : (
-              paginatedData.map((item) => (
-                <tr key={item.id} className="hover:bg-gray-50">
+              paginatedData.map((item, index) => (
+                <tr key={item.id} className="hover:bg-[#B28B53]/5 transition-colors">
                   {columns.map((column) => (
                     <td key={column.key} className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                       {column.render ? column.render(item) : String((item as any)[column.key] || '-')}
@@ -141,7 +160,7 @@ export function DataTable<T extends { id: string }>({
                         {onView && (
                           <button
                             onClick={() => onView(item)}
-                            className="text-gray-600 hover:text-gray-900"
+                            className="text-gray-600 hover:text-[#B28B53] transition-colors p-1 rounded-lg hover:bg-gray-100"
                             title="View Details"
                           >
                             <Eye className="w-4 h-4" />
@@ -150,7 +169,7 @@ export function DataTable<T extends { id: string }>({
                         {onEdit && (
                           <button
                             onClick={() => onEdit(item)}
-                            className="text-blue-600 hover:text-blue-900"
+                            className="text-[#B28B53] hover:text-[#9A7540] transition-colors p-1 rounded-lg hover:bg-gray-100"
                             title="Edit"
                           >
                             <Edit className="w-4 h-4" />
@@ -159,7 +178,7 @@ export function DataTable<T extends { id: string }>({
                         {onDelete && (
                           <button
                             onClick={() => onDelete(item)}
-                            className="text-red-600 hover:text-red-900"
+                            className="text-red-600 hover:text-red-700 transition-colors p-1 rounded-lg hover:bg-red-50"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
