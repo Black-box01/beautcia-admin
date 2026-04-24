@@ -233,11 +233,12 @@ export default function BusinessesPage() {
     }
   };
 
-  // Check if business has complete profile
+  // Check if business has complete profile (is in actual businesses table)
   const isProfileComplete = (business: Business) => {
+    // If it has the incomplete flag, it's incomplete
     if (business._isIncompleteProfile) return false;
-    const requiredFields = ['name', 'email', 'phone', 'address', 'description'];
-    return requiredFields.every(field => business[field as keyof Business]);
+    // If it's from the actual businesses table (has real business data), it's complete
+    return !business.id.startsWith('user_');
   };
 
   // Filter businesses based on profile completion

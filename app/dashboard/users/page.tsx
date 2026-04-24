@@ -91,10 +91,14 @@ export default function UsersPage() {
   });
 
   // Calculate stats
+  const businessRoleUsers = users.filter((u: any) => u.role?.toLowerCase() === 'business');
+  const businessOwnerIds = new Set(businesses.map((b: any) => b.ownerId));
+  
   const stats = {
     total: Math.max(0, users.length - 1), // Subtract 1 (current admin user)
     clients: users.filter((u: any) => u.role?.toLowerCase() === 'client').length,
-    businesses: businesses.length, // Use actual businesses count
+    businessesComplete: businesses.length, // Users with complete business profiles
+    businessesIncomplete: businessRoleUsers.filter((u: any) => !businessOwnerIds.has(u.id)).length, // Business users without profiles
     admins: users.filter((u: any) => u.role?.toLowerCase() === 'admin').length,
     superAdmins: Math.max(0, users.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - 1), // Subtract 1
   };
@@ -390,10 +394,21 @@ export default function UsersPage() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Businesses</p>
-              <p className="mt-2 text-3xl font-bold text-[#3B82F6]">{stats.businesses}</p>
+              <p className="text-sm font-medium text-gray-600">Businesses (Complete)</p>
+              <p className="mt-2 text-3xl font-bold text-[#10B981]">{stats.businessesComplete}</p>
             </div>
-            <div className="bg-gradient-to-br from-[#3B82F6] to-[#2563EB] rounded-xl p-3 shadow-md">
+            <div className="bg-gradient-to-br from-[#10B981] to-[#059669] rounded-xl p-3 shadow-md">
+              <Users className="w-6 h-6 text-white" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Businesses (Incomplete)</p>
+              <p className="mt-2 text-3xl font-bold text-[#EF4444]">{stats.businessesIncomplete}</p>
+            </div>
+            <div className="bg-gradient-to-br from-[#EF4444] to-[#DC2626] rounded-xl p-3 shadow-md">
               <Users className="w-6 h-6 text-white" />
             </div>
           </div>
