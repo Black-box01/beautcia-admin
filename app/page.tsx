@@ -11,6 +11,7 @@ export default function Home() {
     router.push('/dashboard');
   }, [router]);
 
+  // This is a test of the emergency broadcast system
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-50">
       <div className="text-center">
