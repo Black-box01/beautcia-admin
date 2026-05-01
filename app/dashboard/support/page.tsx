@@ -164,6 +164,27 @@ export default function SupportPage() {
     setSelectedMessage(message);
     setIsDetailModalOpen(true);
     if (!message.isRead) {
+      // Update local cache immediately for better UX
+      queryClient.setQueryData(['support-messages'], (oldData: any) => {
+        if (!oldData) return oldData;
+        
+        // Handle both array and object responses
+        if (Array.isArray(oldData)) {
+          return oldData.map((m: SupportMessage) => 
+            m.id === message.id ? { ...m, isRead: true } : m
+          );
+        } else if (typeof oldData === 'object' && oldData.messages) {
+          return {
+            ...oldData,
+            messages: oldData.messages.map((m: SupportMessage) => 
+              m.id === message.id ? { ...m, isRead: true } : m
+            )
+          };
+        }
+        return oldData;
+      });
+      
+      // Then update server
       updateMutation.mutate({ id: message.id, data: { isRead: true } });
     }
   };
