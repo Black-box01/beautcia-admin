@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { AlertTriangle, Check, Filter, Search } from 'lucide-react';
@@ -10,13 +10,30 @@ export default function ReportsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const queryClient = useQueryClient();
 
-  const { data: reports = [], isLoading } = useQuery({
+  const { data: reports = [], isLoading, error } = useQuery({
     queryKey: ['reports'],
     queryFn: async () => {
-      const response = await apiClient.get('/reports');
-      return response.data;
+      console.log('[Reports] Fetching reports from API...');
+      try {
+        const response = await apiClient.get('/reports');
+        console.log('[Reports] API Response:', response.data);
+        return response.data;
+      } catch (err: any) {
+        console.error('[Reports] API Error:', err);
+        console.error('[Reports] Error Response:', err.response?.data);
+        console.error('[Reports] Error Status:', err.response?.status);
+        throw err;
+      }
     },
   });
+
+  // Debug: Log reports when they change
+  React.useEffect(() => {
+    console.log('[Reports] Reports data:', reports);
+    console.log('[Reports] Reports count:', reports.length);
+    console.log('[Reports] Loading:', isLoading);
+    console.log('[Reports] Error:', error);
+  }, [reports, isLoading, error]);
 
   const resolveMutation = useMutation({
     mutationFn: async (reportId: string) => {
@@ -43,6 +60,24 @@ export default function ReportsPage() {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <AlertTriangle className="mx-auto h-12 w-12 text-red-500 mb-4" />
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">Error Loading Reports</h2>
+          <p className="text-gray-500 mb-4">{(error as Error).message}</p>
+          <button
+            onClick={() => queryClient.invalidateQueries({ queryKey: ['reports'] })}
+            className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
