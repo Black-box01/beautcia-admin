@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { 
   LayoutDashboard, Users, Building2, Briefcase, Calendar, 
   Star, CreditCard, MessageSquare, Bell,
-  LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight
+  LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -26,6 +26,7 @@ const navigation = [
   { name: 'Reviews', href: '/dashboard/reviews', icon: Star },
   { name: 'Withdrawals', href: '/dashboard/withdrawals', icon: CreditCard, financial: true },
   { name: 'Support', href: '/dashboard/support', icon: MessageSquare },
+  { name: 'Vendor Locations', href: '/dashboard/vendor-locations', icon: MapPin },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
