@@ -9,6 +9,28 @@
   --sidebar-bg: #1A1A1A;
   --sidebar-hover: #2A2A2A;
   --sidebar-active: #B28B53;
+
+  /* New design tokens */
+  --color-outline: #807568;
+  --color-on-surface: #0b1c30;
+  --color-background: #f8f9ff;
+  --color-surface: #f8f9ff;
+  --color-surface-bright: #f8f9ff;
+  --color-surface-container: #e5eeff;
+  --color-surface-container-low: #eff4ff;
+  --color-surface-container-highest: #d3e4fe;
+  --color-surface-variant: #d3e4fe;
+  --color-outline-variant: #d2c4b5;
+  --color-primary: #795825;
+  --color-primary-container: #b28b53;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #3d2600;
+  --color-secondary: #5f5e5e;
+  --color-secondary-container: #e2dfde;
+  --color-error: #ba1a1a;
+  --color-inverse-surface: #213145;
+  --color-inverse-on-surface: #eaf1ff;
+  --font-hanken: 'Hanken Grotesk', sans-serif;
 }
 
 @theme inline {
@@ -21,35 +43,42 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Hanken Grotesk', Arial, Helvetica, sans-serif;
 }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: transparent;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #B28B53;
-  border-radius: 4px;
+  background: rgba(178, 139, 83, 0.3);
+  border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9A7540;
+  background: rgba(178, 139, 83, 0.5);
+}
+
+/* Card shadow utility */
+.card-shadow {
+  box-shadow: 0px 4px 20px rgba(0, 0, 0, 0.04);
+}
+
+/* Funnel clip paths */
+.funnel-step {
+  clip-path: polygon(0% 0%, 95% 0%, 100% 50%, 95% 100%, 0% 100%, 5% 50%);
+}
+
+.funnel-step-first {
+  clip-path: polygon(0% 0%, 95% 0%, 100% 50%, 95% 100%, 0% 100%);
 }

@@ -1,17 +1,22 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { DataTable, Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { formatDate, formatCurrency } from '@/lib/utils';
-import { Plus, RefreshCw, Users, Copy } from 'lucide-react';
+import { formatDate, formatCurrency, cn } from '@/lib/utils';
+import {
+  Users, UserCheck, Building2, Shield, ShieldCheck,
+  Search, RefreshCw, Plus, ChevronLeft, ChevronRight,
+  Copy, Eye, Edit, Trash2, CheckCircle2, XCircle,
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useAuthStore } from '@/lib/store';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface User {
   id: string;
@@ -28,6 +33,45 @@ interface User {
   referredBy?: string;
 }
 
+// ─── Constants ───────────────────────────────────────────────────────────────
+
+const roleColors: Record<string, string> = {
+  client: 'bg-slate-100 text-slate-700',
+  business: 'bg-blue-100 text-blue-700',
+  admin: 'bg-purple-100 text-purple-700',
+  super_admin: 'bg-red-100 text-red-700',
+  support: 'bg-amber-100 text-amber-700',
+};
+
+const roleLabels: Record<string, string> = {
+  client: 'Client',
+  business: 'Vendor',
+  admin: 'Admin',
+  super_admin: 'Super Admin',
+  support: 'Support',
+};
+
+const roleIcons: Record<string, React.ElementType> = {
+  client: Users,
+  business: Building2,
+  admin: Shield,
+  super_admin: ShieldCheck,
+  support: UserCheck,
+};
+
+const getInitial = (name?: string) => name?.charAt(0)?.toUpperCase() || '?';
+
+const formatUserDate = (dateStr: string) => {
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch {
+    return dateStr;
+  }
+};
+
+// ─── Component ───────────────────────────────────────────────────────────────
+
 export default function UsersPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -35,34 +79,31 @@ export default function UsersPage() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [userReferrals, setUserReferrals] = useState<any[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [verifiedFilter, setVerifiedFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
 
-  const { 
-    register: registerCreate, 
-    handleSubmit: handleSubmitCreate, 
+  const {
+    register: registerCreate,
+    handleSubmit: handleSubmitCreate,
     reset: resetCreate,
-    formState: { errors: errorsCreate } 
-  } = useForm<Partial<User> & { password?: string }>({
-    mode: 'onChange'
-  });
+    formState: { errors: errorsCreate },
+  } = useForm<Partial<User> & { password?: string }>({ mode: 'onChange' });
 
-  const { 
-    register: registerEdit, 
-    handleSubmit: handleSubmitEdit, 
+  const {
+    register: registerEdit,
+    handleSubmit: handleSubmitEdit,
     reset: resetEdit,
-    formState: { errors: errorsEdit } 
-  } = useForm<Partial<User> & { password?: string }>({
-    mode: 'onChange'
-  });
+  } = useForm<Partial<User> & { password?: string }>({ mode: 'onChange' });
 
-  // Reset form when edit modal opens
   useEffect(() => {
     if (isEditModalOpen && selectedUser) {
-      // Clear any previous errors
       resetEdit(undefined, { keepValues: false });
-      
-      // Set new values
       resetEdit({
         ...selectedUser,
         phoneNumber: selectedUser.phoneNumber || '',
@@ -71,17 +112,14 @@ export default function UsersPage() {
     }
   }, [isEditModalOpen, selectedUser, resetEdit]);
 
-  const { data: users = [], isLoading, refetch } = useQuery({
+  const { data: users = [], isLoading, refetch } = useQuery<User[]>({
     queryKey: ['users'],
     queryFn: async () => {
-      console.log('Fetching users from database...');
       const response = await apiClient.get('/users');
-      console.log('Users fetched:', response.data?.length || 0);
       return response.data;
     },
   });
 
-  // Fetch businesses to get actual count
   const { data: businesses = [] } = useQuery({
     queryKey: ['businesses'],
     queryFn: async () => {
@@ -90,20 +128,58 @@ export default function UsersPage() {
     },
   });
 
-  // Calculate stats
-  const businessRoleUsers = users.filter((u: any) => u.role?.toLowerCase() === 'business');
-  const businessOwnerIds = new Set(businesses.map((b: any) => b.ownerId));
-  
-  const stats = {
-    total: Math.max(0, users.length - 1), // Subtract 1 (current admin user)
-    clients: users.filter((u: any) => u.role?.toLowerCase() === 'client').length,
-    businessesComplete: businesses.length, // Users with complete business profiles
-    businessesIncomplete: businessRoleUsers.filter((u: any) => !businessOwnerIds.has(u.id)).length, // Business users without profiles
-    admins: users.filter((u: any) => u.role?.toLowerCase() === 'admin').length,
-    superAdmins: Math.max(0, users.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - 1), // Subtract 1
-  };
+  const filteredUsers = useMemo(() => {
+    let result = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter((u: User) =>
+        u.name?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q) ||
+        u.phoneNumber?.toLowerCase().includes(q) ||
+        u.referralCode?.toLowerCase().includes(q)
+      );
+    }
+    if (roleFilter) result = result.filter((u: User) => u.role?.toLowerCase() === roleFilter);
+    if (verifiedFilter === 'verified') result = result.filter((u: User) => u.isEmailVerified);
+    else if (verifiedFilter === 'pending') result = result.filter((u: User) => !u.isEmailVerified);
+    return result;
+  }, [users, searchQuery, roleFilter, verifiedFilter]);
 
-  // Fetch user referrals
+  const stats = useMemo(() => {
+    const all = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
+    const businessRoleUsers = all.filter((u: User) => u.role?.toLowerCase() === 'business');
+    const businessOwnerIds = new Set(businesses.map((b: any) => b.ownerId));
+    return {
+      total: all.length,
+      clients: all.filter((u: User) => u.role?.toLowerCase() === 'client').length,
+      vendors: businesses.length,
+      vendorsIncomplete: businessRoleUsers.filter((u: User) => !businessOwnerIds.has(u.id)).length,
+      admins: all.filter((u: User) => u.role?.toLowerCase() === 'admin' || u.role?.toLowerCase() === 'super_admin').length,
+      verified: all.filter((u: User) => u.isEmailVerified).length,
+      verificationRate: all.length > 0 ? Math.round((all.filter((u: User) => u.isEmailVerified).length / all.length) * 100) : 0,
+    };
+  }, [users, businesses]);
+
+  const roleBreakdown = useMemo(() => {
+    const all = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
+    return ['client', 'business', 'admin', 'super_admin', 'support']
+      .map((role) => ({ role, count: all.filter((u: User) => u.role?.toLowerCase() === role).length }))
+      .filter((r) => r.count > 0);
+  }, [users]);
+
+  const recentSignups = useMemo(() => {
+    const all = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
+    return [...all].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5);
+  }, [users]);
+
+  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredUsers.slice(start, start + itemsPerPage);
+  }, [filteredUsers, currentPage, itemsPerPage]);
+
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, roleFilter, verifiedFilter, itemsPerPage]);
+
   const { refetch: fetchReferrals } = useQuery({
     queryKey: ['userReferrals', selectedUser?.id],
     queryFn: async () => {
@@ -119,11 +195,8 @@ export default function UsersPage() {
     { value: 'business', label: 'Business' },
     { value: 'admin', label: 'Admin' },
     { value: 'support', label: 'Support' },
-    ...(currentUser?.role === 'super_admin' ? [{ value: 'super_admin', label: 'Super Admin' }] : [])
+    ...(currentUser?.role === 'super_admin' ? [{ value: 'super_admin', label: 'Super Admin' }] : []),
   ];
-
-  // Filter out the specific user from the list
-  const filteredUsers = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
 
   const createMutation = useMutation({
     mutationFn: async (data: Partial<User>) => {
@@ -148,10 +221,6 @@ export default function UsersPage() {
       setSelectedUser(null);
       resetEdit();
     },
-    onError: (error) => {
-      console.error('Failed to update user:', error);
-      alert('Failed to update user. Please check the console for details.');
-    },
   });
 
   const deleteMutation = useMutation({
@@ -163,117 +232,11 @@ export default function UsersPage() {
     },
   });
 
-  const columns: Column<User>[] = [
-    {
-      key: 'name',
-      label: 'Name',
-      sortable: true,
-      render: (user) => (
-        <div className="flex items-center gap-3">
-          {user.profileImageUrl ? (
-            <img src={user.profileImageUrl} alt={user.name} className="w-8 h-8 rounded-full" />
-          ) : (
-            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-              <span className="text-blue-600 font-semibold text-sm">
-                {user.name?.charAt(0).toUpperCase()}
-              </span>
-            </div>
-          )}
-          <span className="font-medium">{user.name}</span>
-        </div>
-      ),
-    },
-    { key: 'email', label: 'Email', sortable: true },
-    {
-      key: 'referralCode',
-      label: 'Referral Code',
-      render: (user) => user.referralCode ? (
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-sm bg-purple-100 text-purple-800 px-2 py-1 rounded">
-            {user.referralCode}
-          </span>
-          <button
-            onClick={() => copyReferralCode(user.referralCode!)}
-            className="text-gray-500 hover:text-gray-700"
-            title="Copy referral code"
-          >
-            <Copy className="w-4 h-4" />
-          </button>
-        </div>
-      ) : (
-        <span className="text-gray-400">-</span>
-      ),
-    },
-    {
-      key: 'referrals',
-      label: 'Referrals',
-      render: (user) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => handleViewReferrals(user)}
-          className="flex items-center gap-2"
-        >
-          <Users className="w-4 h-4" />
-          <span>View Referrals</span>
-        </Button>
-      ),
-    },
-    {
-      key: 'role',
-      label: 'Role',
-      sortable: true,
-      render: (user) => (
-        <span
-          className={`px-2 py-1 text-xs font-medium rounded-full ${
-            user.role === 'super_admin'
-              ? 'bg-red-100 text-red-800'
-              : user.role === 'admin'
-              ? 'bg-purple-100 text-purple-800'
-              : user.role === 'business'
-              ? 'bg-blue-100 text-blue-800'
-              : 'bg-gray-100 text-gray-800'
-          }`}
-        >
-          {user.role === 'super_admin' ? 'Super Admin' : user.role}
-        </span>
-      ),
-    },
-    {
-      key: 'balance',
-      label: 'Balance',
-      sortable: true,
-      render: (user) => formatCurrency(user.balance || 0),
-    },
-    {
-      key: 'isEmailVerified',
-      label: 'Email Verified',
-      render: (user) => (
-        <span
-          className={`px-2 py-1 text-xs font-medium rounded-full ${
-            user.isEmailVerified ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-          }`}
-        >
-          {user.isEmailVerified ? 'Verified' : 'Pending'}
-        </span>
-      ),
-    },
-    {
-      key: 'createdAt',
-      label: 'Created',
-      sortable: true,
-      render: (user) => formatDate(user.createdAt),
-    },
-  ];
-
   const handleRefresh = async () => {
     try {
       setIsRefreshing(true);
-      console.log('Refreshing users data...');
-      // Invalidate the cache to force a fresh fetch from the database
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await refetch();
-      console.log('Users data refreshed successfully');
     } catch (error) {
       console.error('Error refreshing users:', error);
     } finally {
@@ -283,11 +246,7 @@ export default function UsersPage() {
 
   const handleEdit = (user: User) => {
     setSelectedUser(user);
-    resetEdit({
-      ...user,
-      phoneNumber: user.phoneNumber || '',
-      isEmailVerified: String(user.isEmailVerified) as any,
-    });
+    resetEdit({ ...user, phoneNumber: user.phoneNumber || '', isEmailVerified: String(user.isEmailVerified) as any });
     setIsEditModalOpen(true);
   };
 
@@ -299,14 +258,10 @@ export default function UsersPage() {
       setIsReferralsModalOpen(true);
     } catch (error) {
       console.error('Error fetching referrals:', error);
-      alert('Failed to load referrals');
     }
   };
 
-  const copyReferralCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    alert('Referral code copied to clipboard!');
-  };
+  const copyReferralCode = (code: string) => navigator.clipboard.writeText(code);
 
   const handleDelete = async (user: User) => {
     if (confirm(`Are you sure you want to delete ${user.name}?`)) {
@@ -315,185 +270,377 @@ export default function UsersPage() {
   };
 
   const onSubmitCreate = (data: Partial<User>) => {
-    // Cast boolean fields
-    const formattedData = {
-      ...data,
-      balance: data.balance ? parseFloat(data.balance as any) : 0,
-    };
-    createMutation.mutate(formattedData);
+    createMutation.mutate({ ...data, balance: data.balance ? parseFloat(data.balance as any) : 0 });
   };
 
   const onSubmitEdit = (data: Partial<User>) => {
-    console.log('Edit form submitted with data:', data);
     if (selectedUser) {
-      // Cast boolean fields and numbers
-      const formattedData = {
-        ...data,
-        isEmailVerified: String(data.isEmailVerified) === 'true',
-        balance: data.balance ? parseFloat(data.balance as any) : 0,
-      };
-      console.log('Formatted data for update:', formattedData);
-      updateMutation.mutate({ id: selectedUser.id, data: formattedData });
-    } else {
-      console.error('No user selected for edit');
+      updateMutation.mutate({
+        id: selectedUser.id,
+        data: { ...data, isEmailVerified: String(data.isEmailVerified) === 'true', balance: data.balance ? parseFloat(data.balance as any) : 0 },
+      });
     }
   };
 
+  const kpiCards = [
+    { title: 'Total Users', value: stats.total, icon: Users, color: '#795825', bg: '#B28B53' },
+    { title: 'Clients', value: stats.clients, icon: Users, color: '#16a34a', bg: '#dcfce7' },
+    { title: 'Vendors', value: stats.vendors, icon: Building2, color: '#2563eb', bg: '#eff6ff' },
+    { title: 'Admins', value: stats.admins, icon: Shield, color: '#9333ea', bg: '#f3e8ff' },
+    { title: 'Verified', value: `${stats.verificationRate}%`, icon: UserCheck, color: '#10b981', bg: '#ecfdf5' },
+  ];
+
+  const pageNumbers = useMemo(() => {
+    const pages: (number | string)[] = [];
+    const maxVisible = 5;
+    if (totalPages <= maxVisible) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      const start = Math.max(2, currentPage - 1);
+      const end = Math.min(totalPages - 1, currentPage + 1);
+      if (start > 2) pages.push('...');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 1) pages.push('...');
+      pages.push(totalPages);
+    }
+    return pages;
+  }, [totalPages, currentPage]);
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold text-gray-900">Users Management</h1>
-            <span className="px-3 py-1 bg-[#B28B53]/10 text-[#B28B53] rounded-full text-sm font-semibold">
-              {stats.total} total
-            </span>
-          </div>
-          <p className="text-gray-600 mt-1">Manage all platform users</p>
+          <h1 className="text-2xl font-bold text-[#0b1c30]">Users</h1>
+          <p className="text-sm text-[#5f5e5e] mt-1">
+            Manage all platform users — {stats.total} total users
+          </p>
         </div>
-        <div className="flex gap-3">
-          <Button 
-            variant="secondary" 
+        <div className="flex items-center gap-3">
+          <button
             onClick={handleRefresh}
             disabled={isRefreshing || isLoading}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
           >
-            <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
             {isRefreshing ? 'Refreshing...' : 'Refresh'}
-          </Button>
-          <Button onClick={() => setIsCreateModalOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />
+          </button>
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="flex items-center gap-2 bg-[#795825] text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-[#6a4d20] transition-all"
+          >
+            <Plus className="w-4 h-4" />
             Add User
-          </Button>
+          </button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Total Users</p>
-              <p className="mt-2 text-3xl font-bold text-gray-900">{stats.total}</p>
-            </div>
-            <div className="bg-gradient-to-br from-[#B28B53] to-[#9A7540] rounded-xl p-3 shadow-md">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Clients</p>
-              <p className="mt-2 text-3xl font-bold text-[#10B981]">{stats.clients}</p>
-            </div>
-            <div className="bg-gradient-to-br from-[#10B981] to-[#059669] rounded-xl p-3 shadow-md">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Businesses (Complete)</p>
-              <p className="mt-2 text-3xl font-bold text-[#10B981]">{stats.businessesComplete}</p>
-            </div>
-            <div className="bg-gradient-to-br from-[#10B981] to-[#059669] rounded-xl p-3 shadow-md">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Businesses (Incomplete)</p>
-              <p className="mt-2 text-3xl font-bold text-[#EF4444]">{stats.businessesIncomplete}</p>
-            </div>
-            <div className="bg-gradient-to-br from-[#EF4444] to-[#DC2626] rounded-xl p-3 shadow-md">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Admins</p>
-              <p className="mt-2 text-3xl font-bold text-[#8B5CF6]">{stats.admins}</p>
-            </div>
-            <div className="bg-gradient-to-br from-[#8B5CF6] to-[#7C3AED] rounded-xl p-3 shadow-md">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Super Admins</p>
-              <p className="mt-2 text-3xl font-bold text-[#EC4899]">{stats.superAdmins}</p>
-            </div>
-            <div className="bg-gradient-to-br from-[#EC4899] to-[#DB2777] rounded-xl p-3 shadow-md">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6">
-          {isLoading ? (
-            <div className="text-center py-8 text-gray-500">Loading...</div>
-          ) : (
-            <>
-              {/* Pagination at top */}
-              <div className="mb-4 flex items-center justify-between">
-                <div className="text-sm text-gray-700">
-                  Showing {Math.min(1, filteredUsers.length)} to {Math.min(10, filteredUsers.length)} of {filteredUsers.length} results
-                </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {kpiCards.map((kpi) => (
+          <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: kpi.bg }}>
+                <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
               </div>
-              <DataTable
-                data={filteredUsers}
-                columns={columns}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                searchPlaceholder="Search users..."
-                itemsPerPage={10}
+            </div>
+            <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Main Grid: Table + Sidebar */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Table */}
+        <div className="col-span-12 lg:col-span-9 bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+          {/* Filter Bar */}
+          <div className="px-6 py-4 border-b border-[#d2c4b5]/10 flex flex-col md:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
+              <input
+                type="text"
+                placeholder="Search by name, email, phone, or referral code..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53]"
               />
-            </>
+            </div>
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[160px]"
+            >
+              <option value="">All Roles</option>
+              <option value="client">Clients</option>
+              <option value="business">Vendors</option>
+              <option value="admin">Admins</option>
+              <option value="super_admin">Super Admins</option>
+              <option value="support">Support</option>
+            </select>
+            <select
+              value={verifiedFilter}
+              onChange={(e) => setVerifiedFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[150px]"
+            >
+              <option value="">All Status</option>
+              <option value="verified">Verified</option>
+              <option value="pending">Pending</option>
+            </select>
+          </div>
+
+          {/* Table Content */}
+          {isLoading ? (
+            <div className="p-8 text-center text-[#807568]">Loading users...</div>
+          ) : paginatedUsers.length === 0 ? (
+            <div className="p-8 text-center text-[#807568]">No users found</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-[#f8f9ff]">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">User</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Role</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Phone</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Referral</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Balance</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Verified</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Joined</th>
+                    <th className="px-6 py-3 text-right text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d2c4b5]/10">
+                  {paginatedUsers.map((user: User) => (
+                    <tr key={user.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          {user.profileImageUrl ? (
+                            <img src={user.profileImageUrl} alt={user.name} className="w-9 h-9 rounded-full object-cover flex-shrink-0" />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-[#B28B53]/10 flex items-center justify-center flex-shrink-0">
+                              <span className="text-xs font-bold text-[#795825]">{getInitial(user.name)}</span>
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-sm font-semibold text-[#0b1c30]">{user.name}</p>
+                            <p className="text-xs text-[#807568]">{user.email}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={cn('px-2.5 py-1 text-xs font-medium rounded-full', roleColors[user.role?.toLowerCase()] || 'bg-gray-100 text-gray-700')}>
+                          {roleLabels[user.role?.toLowerCase()] || user.role}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-[#5f5e5e]">{user.phoneNumber || '—'}</td>
+                      <td className="px-6 py-4">
+                        {user.referralCode ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs bg-purple-50 text-purple-700 px-2 py-1 rounded">{user.referralCode}</span>
+                            <button
+                              onClick={() => copyReferralCode(user.referralCode!)}
+                              className="w-5 h-5 rounded flex items-center justify-center text-purple-500 hover:bg-purple-50 transition-colors"
+                              title="Copy"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[#807568]">—</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-sm font-bold text-[#0b1c30]">{formatCurrency(user.balance || 0)}</td>
+                      <td className="px-6 py-4">
+                        {user.isEmailVerified ? (
+                          <div className="flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-green-600" />
+                            <span className="text-xs font-semibold text-green-700">Yes</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <XCircle className="w-4 h-4 text-amber-500" />
+                            <span className="text-xs font-semibold text-amber-600">Pending</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-[#807568]">{formatUserDate(user.createdAt)}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button onClick={() => handleViewReferrals(user)} className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600" title="View Referrals">
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => handleEdit(user)} className="p-1.5 rounded-lg hover:bg-[#B28B53]/10 text-[#795825]" title="Edit">
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => handleDelete(user)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Delete">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {!isLoading && filteredUsers.length > 0 && (
+            <div className="px-6 py-4 border-t border-[#d2c4b5]/10 flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-[#807568]">Show</span>
+                <select
+                  value={itemsPerPage}
+                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                  className="px-2 py-1 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded text-sm"
+                >
+                  {[10, 20, 50].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <span className="text-sm text-[#807568]">of {filteredUsers.length} users</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4 text-[#795825]" />
+                </button>
+                {pageNumbers.map((p, i) =>
+                  typeof p === 'number' ? (
+                    <button
+                      key={i}
+                      onClick={() => setCurrentPage(p)}
+                      className={cn(
+                        'w-8 h-8 rounded-lg text-sm font-medium transition-colors',
+                        currentPage === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10'
+                      )}
+                    >
+                      {p}
+                    </button>
+                  ) : (
+                    <span key={i} className="w-8 h-8 flex items-center justify-center text-[#807568]">...</span>
+                  )
+                )}
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronRight className="w-4 h-4 text-[#795825]" />
+                </button>
+              </div>
+            </div>
           )}
         </div>
+
+        {/* Right Sidebar */}
+        <div className="col-span-12 lg:col-span-3 space-y-6">
+          {/* Role Breakdown */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Role Breakdown</h3>
+            <div className="space-y-3">
+              {roleBreakdown.map(({ role, count }) => {
+                const Icon = roleIcons[role] || Users;
+                const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
+                return (
+                  <div key={role} className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className={cn('w-7 h-7 rounded-lg flex items-center justify-center', roleColors[role] || 'bg-gray-100')}>
+                        <Icon className="w-3.5 h-3.5" />
+                      </div>
+                      <span className="text-sm text-[#0b1c30] font-medium">{roleLabels[role] || role}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-[#0b1c30]">{count}</span>
+                      <span className="text-[10px] text-[#5f5e5e]">({pct}%)</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden flex">
+              {roleBreakdown.map(({ role, count }) => {
+                const pct = stats.total > 0 ? (count / stats.total) * 100 : 0;
+                const colors: Record<string, string> = { client: 'bg-slate-400', business: 'bg-blue-500', admin: 'bg-purple-500', super_admin: 'bg-red-500', support: 'bg-amber-500' };
+                return <div key={role} className={cn('h-full', colors[role] || 'bg-gray-400')} style={{ width: `${pct}%` }} />;
+              })}
+            </div>
+          </div>
+
+          {/* Recent Signups */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Recent Signups</h3>
+            <div className="space-y-3">
+              {recentSignups.map((user: User) => (
+                <div key={user.id} className="flex items-center gap-3">
+                  {user.profileImageUrl ? (
+                    <img src={user.profileImageUrl} alt={user.name} className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-[#B28B53]/10 flex items-center justify-center flex-shrink-0">
+                      <span className="text-[10px] font-bold text-[#795825]">{getInitial(user.name)}</span>
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-[#0b1c30] truncate">{user.name}</p>
+                    <p className="text-[10px] text-[#807568]">{formatUserDate(user.createdAt)}</p>
+                  </div>
+                  <span className={cn('px-2 py-0.5 rounded text-[9px] font-bold flex-shrink-0', roleColors[user.role?.toLowerCase()] || 'bg-gray-100 text-gray-700')}>
+                    {roleLabels[user.role?.toLowerCase()] || user.role}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Verification Status */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Verification Status</h3>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-600" />
+                  <span className="text-sm text-[#0b1c30]">Verified</span>
+                </div>
+                <span className="text-sm font-bold text-green-600">{stats.verified}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-amber-500" />
+                  <span className="text-sm text-[#0b1c30]">Pending</span>
+                </div>
+                <span className="text-sm font-bold text-amber-600">{stats.total - stats.verified}</span>
+              </div>
+              <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-full bg-green-500 rounded-full transition-all" style={{ width: `${stats.verificationRate}%` }} />
+              </div>
+              <p className="text-[11px] text-[#807568] text-center">{stats.verificationRate}% verification rate</p>
+            </div>
+          </div>
+        </div>
       </div>
 
+      {/* Create Modal */}
       <Modal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} title="Add New User" size="md">
         <form onSubmit={handleSubmitCreate(onSubmitCreate)} className="space-y-4">
           <Input label="Name" {...registerCreate('name', { required: true })} placeholder="Enter name" error={errorsCreate.name?.message || (errorsCreate.name ? 'Name is required' : '')} />
           <Input label="Email" type="email" {...registerCreate('email', { required: true })} placeholder="Enter email" error={errorsCreate.email?.message || (errorsCreate.email ? 'Email is required' : '')} />
           <Input label="Password" type="password" {...registerCreate('password', { required: true })} placeholder="Enter password" error={errorsCreate.password?.message || (errorsCreate.password ? 'Password is required' : '')} />
-          <Select
-            label="Role"
-            {...registerCreate('role', { required: true })}
-            options={roleOptions}
-            error={errorsCreate.role?.message || (errorsCreate.role ? 'Role is required' : '')}
-          />
+          <Select label="Role" {...registerCreate('role', { required: true })} options={roleOptions} error={errorsCreate.role?.message || (errorsCreate.role ? 'Role is required' : '')} />
           <Input label="Balance" type="number" step="0.01" {...registerCreate('balance')} placeholder="0.00" />
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Creating...' : 'Create User'}
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={createMutation.isPending}>{createMutation.isPending ? 'Creating...' : 'Create User'}</Button>
           </div>
         </form>
       </Modal>
 
+      {/* Edit Modal */}
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit User" size="md">
-        <form 
-          key={selectedUser?.id} 
-          onSubmit={(e) => {
-            console.log('Form submit triggered');
-            handleSubmitEdit(onSubmitEdit, (errors) => console.log('Form errors:', errors))(e);
-          }} 
-          className="space-y-4"
-        >
+        <form key={selectedUser?.id} onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Name" {...registerEdit('name')} placeholder="Enter name" />
             <Input label="Email" type="email" {...registerEdit('email')} placeholder="Enter email" />
@@ -503,90 +650,62 @@ export default function UsersPage() {
             <Input label="Profile Image URL" {...registerEdit('profileImageUrl')} placeholder="URL to profile image" />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Select
-              label="Role"
-              {...registerEdit('role')}
-              options={roleOptions}
-            />
-            <Select
-              label="Email Verified"
-              {...registerEdit('isEmailVerified')}
-              options={[
-                { value: 'true', label: 'Verified' },
-                { value: 'false', label: 'Pending' },
-              ]}
-            />
+            <Select label="Role" {...registerEdit('role')} options={roleOptions} />
+            <Select label="Email Verified" {...registerEdit('isEmailVerified')} options={[{ value: 'true', label: 'Verified' }, { value: 'false', label: 'Pending' }]} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Input label="Balance" type="number" step="0.01" {...registerEdit('balance')} placeholder="0.00" />
             <Input label="Push Token" {...registerEdit('pushToken')} placeholder="Expo push token" />
           </div>
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? 'Updating...' : 'Update User'}
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={updateMutation.isPending}>{updateMutation.isPending ? 'Updating...' : 'Update User'}</Button>
           </div>
         </form>
       </Modal>
 
       {/* Referrals Modal */}
-      <Modal 
-        isOpen={isReferralsModalOpen} 
-        onClose={() => setIsReferralsModalOpen(false)} 
-        title={`Referrals for ${selectedUser?.name}`} 
-        size="lg"
-      >
+      <Modal isOpen={isReferralsModalOpen} onClose={() => setIsReferralsModalOpen(false)} title={`Referrals for ${selectedUser?.name}`} size="lg">
         <div className="space-y-4">
-          <div className="bg-purple-50 p-4 rounded-lg">
-            <p className="text-sm text-purple-800">
+          <div className="bg-[#B28B53]/10 p-4 rounded-lg border border-[#B28B53]/20">
+            <p className="text-sm text-[#795825] font-semibold">
               <strong>Referral Code:</strong> {selectedUser?.referralCode || 'N/A'}
             </p>
           </div>
-          
           {userReferrals.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              <Users className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+            <div className="text-center py-8 text-[#807568]">
+              <Users className="w-12 h-12 mx-auto mb-2 text-[#d2c4b5]" />
               <p>No referrals yet</p>
             </div>
           ) : (
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {userReferrals.map((referral: any) => (
-                <div key={referral.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition">
+                <div key={referral.id} className="flex items-center justify-between p-3 bg-[#f8f9ff] rounded-lg hover:bg-[#B28B53]/5 transition">
                   <div className="flex items-center gap-3">
                     {referral.profileImageUrl ? (
                       <img src={referral.profileImageUrl} alt={referral.name} className="w-10 h-10 rounded-full" />
                     ) : (
-                      <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
-                        <span className="text-blue-600 font-semibold text-sm">
-                          {referral.name?.charAt(0).toUpperCase()}
-                        </span>
+                      <div className="w-10 h-10 rounded-full bg-[#B28B53]/10 flex items-center justify-center">
+                        <span className="text-xs font-bold text-[#795825]">{referral.name?.charAt(0).toUpperCase()}</span>
                       </div>
                     )}
                     <div>
-                      <p className="font-medium">{referral.name}</p>
-                      <p className="text-sm text-gray-500">{referral.email}</p>
+                      <p className="font-medium text-sm text-[#0b1c30]">{referral.name}</p>
+                      <p className="text-xs text-[#807568]">{referral.email}</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="px-2 py-1 text-xs font-medium rounded-full bg-gray-200 text-gray-700">
-                      {referral.role}
+                    <span className={cn('px-2 py-1 rounded-lg text-[10px] font-bold', roleColors[referral.role?.toLowerCase()] || 'bg-gray-100 text-gray-700')}>
+                      {roleLabels[referral.role?.toLowerCase()] || referral.role}
                     </span>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Joined {formatDate(referral.createdAt)}
-                    </p>
+                    <p className="text-[10px] text-[#807568] mt-1">Joined {formatDate(referral.createdAt)}</p>
                   </div>
                 </div>
               ))}
             </div>
           )}
-          
           <div className="flex justify-end pt-4">
-            <Button onClick={() => setIsReferralsModalOpen(false)}>
-              Close
-            </Button>
+            <Button onClick={() => setIsReferralsModalOpen(false)}>Close</Button>
           </div>
         </div>
       </Modal>

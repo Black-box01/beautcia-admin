@@ -1,33 +1,60 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, Fragment } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
   LayoutDashboard, Users, Building2, Briefcase, Calendar, 
-  Star, CreditCard, MessageSquare, Bell,
-  LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin
+  Star, CreditCard, MessageSquare, Bell, Settings,
+  LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
+  TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
 import { apiClient } from '@/lib/api-client';
 
-const navigation = [
+// Primary navigation items matching the new design
+const primaryNavigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Users', href: '/dashboard/users', icon: Users },
+  { name: 'Vendors', href: '/dashboard/businesses', icon: Building2 },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
-  { name: 'Businesses', href: '/dashboard/businesses', icon: Building2 },
   { name: 'Services', href: '/dashboard/services', icon: Briefcase },
   { name: 'Bookings', href: '/dashboard/bookings', icon: Calendar },
+  { name: 'Payments', href: '/dashboard/payments', icon: DollarSign },
+  { name: 'Disputes', href: '/dashboard/disputes', icon: Gavel },
+  { name: 'Analytics', href: '/dashboard/analytics', icon: TrendingUp },
+];
+
+// Secondary navigation items (existing pages kept accessible)
+const secondaryNavigation = [
   { name: 'Notifications', href: '/dashboard/notifications', icon: Bell },
-  { name: 'Reports', href: '/dashboard/reports', icon: AlertTriangle },
-  { name: 'Declined', href: '/dashboard/declined', icon: XCircle },
   { name: 'Staff', href: '/dashboard/staff', icon: UserCog },
   { name: 'Reviews', href: '/dashboard/reviews', icon: Star },
-  { name: 'Withdrawals', href: '/dashboard/withdrawals', icon: CreditCard, financial: true },
   { name: 'Support', href: '/dashboard/support', icon: MessageSquare },
   { name: 'Vendor Locations', href: '/dashboard/vendor-locations', icon: MapPin },
 ];
+
+// Breadcrumb label map
+const breadcrumbLabels: Record<string, string> = {
+  '/dashboard': 'Overview',
+  '/dashboard/users': 'Users',
+  '/dashboard/clients': 'Clients',
+  '/dashboard/businesses': 'Vendors',
+  '/dashboard/services': 'Services',
+  '/dashboard/bookings': 'Bookings',
+  '/dashboard/disputes': 'Disputes',
+  '/dashboard/analytics': 'Analytics',
+  '/dashboard/withdrawals': 'Withdrawals',
+  '/dashboard/notifications': 'Notifications',
+  '/dashboard/reports': 'Reports',
+  '/dashboard/declined': 'Declined Bookings',
+  '/dashboard/staff': 'Staff',
+  '/dashboard/reviews': 'Reviews',
+  '/dashboard/support': 'Support',
+  '/dashboard/vendor-locations': 'Vendor Locations',
+  '/dashboard/settings': 'Settings',
+};
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -75,147 +102,230 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     router.push('/login');
   };
 
+  // Build breadcrumb from pathname segments
+  const breadcrumbParts: { label: string; href?: string }[] = [];
+  const segments = pathname.split('/').filter(Boolean);
+  let accumulated = '';
+  for (let i = 0; i < segments.length; i++) {
+    accumulated += '/' + segments[i];
+    const label = breadcrumbLabels[accumulated];
+    if (label) {
+      breadcrumbParts.push({ label, href: i < segments.length - 1 ? accumulated : undefined });
+    } else if (i === segments.length - 1 && segments[i - 1]) {
+      // Dynamic segment (e.g. booking ID)
+      breadcrumbParts.push({ label: 'Booking Details' });
+    }
+  }
+  const currentBreadcrumb = breadcrumbParts.length > 0 ? breadcrumbParts : [{ label: 'Dashboard' }];
+
   if (!_hasHydrated || !isAuthorized) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="flex min-h-screen items-center justify-center bg-[#f8f9ff]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Verifying access...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#B28B53] mx-auto"></div>
+          <p className="mt-4 text-[#5f5e5e]">Verifying access...</p>
         </div>
       </div>
     );
   }
 
+  const sidebarWidth = isCollapsed ? 'w-16' : 'w-[260px]';
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="lg:hidden fixed top-0 left-0 right-0 bg-white border-b z-40 px-4 py-3 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-[#B28B53] rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold text-sm">B</span>
+    <div className="flex overflow-hidden h-screen bg-[#f8f9ff]">
+      {/* SideNavBar */}
+      <aside className={cn(
+        'fixed left-0 top-0 h-screen border-r border-[#d2c4b5]/10 shadow-xl flex flex-col py-4 z-50',
+        'bg-gradient-to-b from-[#213145] to-[#1A1A1A]',
+        sidebarWidth,
+        'transition-all duration-300 ease-in-out',
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+      )}>
+        {/* Logo */}
+        <div className={cn("px-6 mb-6 transition-all duration-300", isCollapsed ? 'px-2 flex justify-center' : '')}>
+          {isCollapsed ? (
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center overflow-hidden shadow-lg bg-white p-1">
+              <img src="/logo.png" alt="Beautcia" className="w-full h-full object-contain" />
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center overflow-hidden shadow-lg flex-shrink-0 bg-white p-1">
+                <img src="/logo.png" alt="Beautcia" className="w-full h-full object-contain" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-white" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Beautcia</h1>
+                <p className="text-[#d3e4fe]/70 text-[10px] tracking-widest uppercase">Admin Dashboard</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Toggle Button for Desktop */}
+        <button 
+          onClick={() => setIsCollapsed(!isCollapsed)}
+          className="hidden lg:flex absolute -right-3 top-6 bg-[#B28B53] hover:bg-[#9A7540] rounded-full p-1.5 shadow-lg border-2 border-white text-white transition-all duration-200 z-50"
+        >
+          {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+        </button>
+
+        {/* Primary Navigation */}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-2 custom-scrollbar">
+          {primaryNavigation.map((item) => {
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={cn(
+                  'flex items-center gap-3 rounded-lg transition-all duration-200 group relative',
+                  isActive
+                    ? 'bg-[#795825] text-white shadow-lg shadow-[#B28B53]/20 scale-95'
+                    : 'text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
+                  isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+                )}
+                onClick={() => setSidebarOpen(false)}
+                title={isCollapsed ? item.name : ''}
+              >
+                {isActive && !isCollapsed && (
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-white/50 rounded-r-full" />
+                )}
+                <item.icon className={cn("flex-shrink-0 transition-transform duration-200 group-hover:scale-110", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
+                {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">{item.name}</span>}
+              </Link>
+            );
+          })}
+
+          {/* Secondary Navigation */}
+          <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
+          {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">More</p>}
+          {secondaryNavigation.map((item) => {
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={cn(
+                  'flex items-center gap-3 rounded-lg transition-all duration-200 group relative',
+                  isActive
+                    ? 'bg-[#795825] text-white shadow-lg shadow-[#B28B53]/20 scale-95'
+                    : 'text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
+                  isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+                )}
+                onClick={() => setSidebarOpen(false)}
+                title={isCollapsed ? item.name : ''}
+              >
+                <item.icon className={cn("flex-shrink-0 transition-transform duration-200 group-hover:scale-110", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
+                {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">{item.name}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Section */}
+        <div className={cn("px-2 pt-3 border-t border-[#d2c4b5]/10", isCollapsed && '')}>
+          {/* Settings */}
+          <Link
+            href="/dashboard/settings"
+            className={cn(
+              'flex items-center gap-3 rounded-lg transition-all duration-200 text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
+              isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+            )}
+            title={isCollapsed ? 'Settings' : ''}
+          >
+            <Settings className={cn("flex-shrink-0", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
+            {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">Settings</span>}
+          </Link>
+
+          {/* User Profile */}
+          <div className={cn("flex items-center gap-3 border-t border-[#d2c4b5]/10 mt-2 pt-2", isCollapsed ? 'justify-center px-2 py-2' : 'px-4 py-2')}>
+            <div className="w-8 h-8 rounded-full bg-[#b28b53] flex items-center justify-center overflow-hidden flex-shrink-0">
+              <span className="text-white font-semibold text-xs">
+                {user?.name?.charAt(0).toUpperCase() || 'A'}
+              </span>
+            </div>
+            {!isCollapsed && (
+              <div className="flex-1 min-w-0">
+                <p className="text-white text-xs font-semibold truncate">{user?.name || 'Admin'}</p>
+                <p className="text-[#d3e4fe]/60 text-[10px]">Admin</p>
+              </div>
+            )}
           </div>
-          <h1 className="text-xl font-bold text-gray-900">Beautcia Admin</h1>
+
+          {/* Logout */}
+          <button
+            onClick={handleLogout}
+            className={cn(
+              'flex items-center gap-3 rounded-lg transition-all duration-200 text-[#d3e4fe]/70 hover:bg-red-500/10 hover:text-red-400 w-full',
+              isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+            )}
+            title="Logout"
+          >
+            <LogOut className={cn("flex-shrink-0", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
+            {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">Logout</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Header */}
+      <div className="lg:hidden fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md border-b z-40 px-4 py-3 flex items-center justify-between shadow-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden bg-white p-0.5">
+            <img src="/logo.png" alt="Beautcia" className="w-full h-full object-contain" />
+          </div>
+          <h1 className="text-lg font-bold text-[#0b1c30]">Beautcia</h1>
         </div>
         <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
           {sidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
       </div>
 
-      <div className={cn(
-        'fixed inset-y-0 left-0 z-50 transform transition-all duration-300 ease-in-out lg:translate-x-0',
-        'bg-gradient-to-b from-[#1A1A1A] to-[#0F0F0F]',
-        'shadow-2xl',
-        isCollapsed ? 'w-16' : 'w-56',
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      {/* Main Canvas */}
+      <main className={cn(
+        "flex-1 flex flex-col h-screen overflow-y-auto bg-[#f8f9ff] transition-all duration-300",
+        isCollapsed ? "lg:ml-16" : "lg:ml-[260px]"
       )}>
-        <div className="flex flex-col h-full relative">
-          {/* Toggle Button for Desktop */}
-          <button 
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="hidden lg:flex absolute -right-4 top-6 bg-[#B28B53] hover:bg-[#9A7540] rounded-full p-2 shadow-lg border-2 border-white text-white transition-all duration-200 z-50"
-          >
-            {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-          </button>
-
-          <div className={cn(
-            "flex items-center border-b border-gray-800/50 transition-all duration-300",
-            isCollapsed ? "px-2 py-4 justify-center" : "px-4 py-5"
-          )}>
-            {isCollapsed ? (
-              <div className="w-12 h-12 bg-gradient-to-br from-[#B28B53] to-[#9A7540] rounded-xl flex items-center justify-center shadow-lg">
-                <span className="text-white font-bold text-2xl">B</span>
-              </div>
-            ) : (
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="w-10 h-10 bg-gradient-to-br from-[#B28B53] to-[#9A7540] rounded-lg flex items-center justify-center shadow-md">
-                    <span className="text-white font-bold text-lg">B</span>
-                  </div>
-                  <div>
-                    <h1 className="text-xl font-bold text-white tracking-tight">Beautcia</h1>
-                    <p className="text-[10px] text-gray-400 mt-0.5 font-medium">Admin Dashboard</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <nav className="flex-1 px-2 py-4 space-y-1.5 overflow-y-auto overflow-x-hidden">
-            {navigation.map((item) => {
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={cn(
-                    'flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all duration-200 group relative',
-                    isActive
-                      ? 'bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white shadow-lg shadow-[#B28B53]/30'
-                      : 'text-gray-300 hover:bg-white/10 hover:text-white',
-                    isCollapsed && 'justify-center px-2'
+        {/* TopAppBar */}
+        <header className="flex justify-between items-center w-full px-8 py-4 sticky top-0 z-30 bg-[#f8f9ff]/80 backdrop-blur-md border-b border-[#e2dfde]">
+          <div className="flex items-center gap-2">
+            <nav className="flex items-center gap-2 text-[#5f5e5e] text-sm">
+              <span className="text-xs font-semibold">Home</span>
+              {currentBreadcrumb.map((part, i) => (
+                <Fragment key={i}>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                  {part.href ? (
+                    <Link href={part.href} className="text-xs text-[#5f5e5e] hover:text-[#795825] transition-colors">{part.label}</Link>
+                  ) : (
+                    <span className="text-[#795825] font-bold text-xs">{part.label}</span>
                   )}
-                  onClick={() => setSidebarOpen(false)}
-                  title={isCollapsed ? item.name : ''}
-                >
-                  {isActive && !isCollapsed && (
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-white/50 rounded-r-full" />
-                  )}
-                  <item.icon className={cn("w-5 h-5 flex-shrink-0 transition-transform duration-200 group-hover:scale-110", isCollapsed ? "w-6 h-6" : "")} />
-                  {!isCollapsed && <span className="truncate">{item.name}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="px-2 py-3 border-t border-gray-800/50">
-            {!isCollapsed ? (
-              <>
-                <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-white/5 rounded-xl backdrop-blur-sm">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#B28B53] to-[#9A7540] flex items-center justify-center flex-shrink-0 shadow-md">
-                    <span className="text-white font-semibold text-sm">
-                      {user?.name?.charAt(0).toUpperCase() || 'A'}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-white truncate">{user?.name}</p>
-                    <p className="text-xs text-gray-400 truncate">{user?.email}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-gray-300 hover:bg-red-500/10 hover:text-red-400 transition-all duration-200 group"
-                >
-                  <LogOut className="w-5 h-5 flex-shrink-0 transition-transform duration-200 group-hover:scale-110" />
-                  <span>Logout</span>
-                </button>
-              </>
-            ) : (
-              <div className="flex flex-col items-center gap-4">
-                <div 
-                  className="w-10 h-10 rounded-full bg-gradient-to-br from-[#B28B53] to-[#9A7540] flex items-center justify-center cursor-pointer shadow-md"
-                  title={user?.name || 'User'}
-                >
-                  <span className="text-white font-semibold text-sm">
-                    {user?.name?.charAt(0).toUpperCase() || 'A'}
-                  </span>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="p-2 rounded-xl text-gray-300 hover:bg-red-500/10 hover:text-red-400 transition-all duration-200"
-                  title="Logout"
-                >
-                  <LogOut className="w-6 h-6" />
-                </button>
-              </div>
-            )}
+                </Fragment>
+              ))}
+            </nav>
           </div>
-        </div>
-      </div>
+          <div className="flex items-center gap-4">
+            {/* Date Range */}
+            <div className="hidden md:flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-[#d2c4b5]/50 shadow-sm text-xs text-[#5f5e5e]">
+              <Calendar className="w-4 h-4" />
+              <span>Jan 20 – Jan 26, 2025</span>
+              <ChevronDown className="w-4 h-4" />
+            </div>
+            {/* Export Button */}
+            <button className="hidden md:flex items-center gap-2 bg-[#B28B53] text-white px-6 py-2 rounded-lg text-xs font-semibold hover:brightness-110 transition-all active:scale-95">
+              <Download className="w-4 h-4" />
+              Export
+            </button>
+            {/* Notifications */}
+            <div className="relative cursor-pointer">
+              <Bell className="w-5 h-5 text-[#5f5e5e] hover:text-[#795825] transition-colors" />
+              <span className="absolute -top-1 -right-1 w-2 h-2 bg-[#ba1a1a] rounded-full"></span>
+            </div>
+          </div>
+        </header>
 
-      <div className={cn("pt-16 lg:pt-0 transition-all duration-200", isCollapsed ? "lg:pl-16" : "lg:pl-56")}>
-        <main className="p-4 md:p-8">
+        {/* Page Content */}
+        <div className="p-8">
           {children}
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
