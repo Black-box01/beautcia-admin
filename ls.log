@@ -1,0 +1,18 @@
+Retrieving project…
+Fetching deployments in black-box-tech-s-projects
+> Deployments for black-box-tech-s-projects/beautcia-admin [471ms]
+
+  Age     Project                                      Deployment                                                                Status      Environment     Duration     Username         
+  6m      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-658flrw67-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+  22h     black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-28rme5qhi-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+  1d      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-puh7gvq7s-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+  1d      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-429kxjrqy-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+  1d      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-a9cjnv0ft-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+  1d      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-8ap5kz67g-black-box-tech-s-projects.vercel.app     ● Error     Production      43s          onyevid-1096     
+
+https://beautcia-admin-658flrw67-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-28rme5qhi-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-puh7gvq7s-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-429kxjrqy-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-a9cjnv0ft-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-8ap5kz67g-black-box-tech-s-projects.vercel.app
