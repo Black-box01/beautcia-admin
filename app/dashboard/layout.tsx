@@ -7,7 +7,8 @@ import {
   LayoutDashboard, Users, Building2, Briefcase, Calendar, 
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
-  TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign
+  TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
+  MessageSquareQuote, Image
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -35,6 +36,14 @@ const secondaryNavigation = [
   { name: 'Vendor Locations', href: '/dashboard/vendor-locations', icon: MapPin },
 ];
 
+// Website content navigation items
+const websiteNavigation = [
+  { name: 'Blog', href: '/dashboard/blog', icon: BookOpen },
+  { name: 'FAQs', href: '/dashboard/faqs', icon: HelpCircle },
+  { name: 'Testimonials', href: '/dashboard/testimonials', icon: MessageSquareQuote },
+  { name: 'Media', href: '/dashboard/media', icon: Image },
+];
+
 // Breadcrumb label map
 const breadcrumbLabels: Record<string, string> = {
   '/dashboard': 'Overview',
@@ -53,6 +62,10 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/reviews': 'Reviews',
   '/dashboard/support': 'Support',
   '/dashboard/vendor-locations': 'Vendor Locations',
+  '/dashboard/blog': 'Blog Posts',
+  '/dashboard/faqs': 'FAQs',
+  '/dashboard/testimonials': 'Testimonials',
+  '/dashboard/media': 'Media Library',
   '/dashboard/settings': 'Settings',
 };
 
@@ -199,6 +212,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
           {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">More</p>}
           {secondaryNavigation.map((item) => {
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={cn(
+                  'flex items-center gap-3 rounded-lg transition-all duration-200 group relative',
+                  isActive
+                    ? 'bg-[#795825] text-white shadow-lg shadow-[#B28B53]/20 scale-95'
+                    : 'text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
+                  isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+                )}
+                onClick={() => setSidebarOpen(false)}
+                title={isCollapsed ? item.name : ''}
+              >
+                <item.icon className={cn("flex-shrink-0 transition-transform duration-200 group-hover:scale-110", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
+                {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">{item.name}</span>}
+              </Link>
+            );
+          })}
+
+          {/* Website Content Navigation */}
+          <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
+          {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">Website</p>}
+          {websiteNavigation.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link

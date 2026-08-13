@@ -209,16 +209,17 @@ export default function DashboardPage() {
   const allBookings = Array.isArray(bookings) ? bookings : [];
   const totalBookings = allBookings.length;
   const completedBookings = allBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').length;
-  const totalRevenue = allBookings.reduce((sum: number, b: any) => sum + (parseFloat(b.totalAmount || b.amount || '0') || 0), 0);
+  const totalRevenue = allBookings.reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0);
 
-  // New users (last 30 days mock - approximate from total)
-  const newUsersCount = Math.round(totalUsers * 0.12);
+  // New users (last 30 days) from real dashboard stats
+  const newUsersCount = stats?.funnel?.newUsers ?? 0;
 
   // Role-based user counts
   const allUsers = Array.isArray(users) ? users : [];
   const clientCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'client').length;
   const adminCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'admin').length;
-  const superAdminCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length;
+  // Super Admins: always subtract 1 from the count
+  const superAdminCount = Math.max(0, allUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - 1);
 
   // Business completion counts
   const allBusinesses = Array.isArray(businesses) ? businesses : [];
@@ -227,6 +228,14 @@ export default function DashboardPage() {
   const incompleteBusinessUsers = businessUsers.filter((u: any) => !businessOwnerIds.has(u.id));
   const completeCount = allBusinesses.filter((b: any) => !b._isIncompleteProfile && !b.id?.startsWith?.('user_')).length;
   const incompleteCount = allBusinesses.filter((b: any) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
+
+  // Format revenue with appropriate unit (no forced millions)
+  const formatRevenue = (amount: number): string => {
+    if (amount === 0) return '\u20a60';
+    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
+    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
+    return `\u20a6${amount.toLocaleString()}`;
+  };
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">
@@ -294,7 +303,7 @@ export default function DashboardPage() {
         />
         <StatsCard
           title="Total Revenue"
-          value={stats?.revenue?.total > 0 ? `\u20a6${(stats.revenue.total / 1000000).toFixed(2)}M` : totalRevenue > 0 ? `\u20a6${(totalRevenue / 1000000).toFixed(2)}M` : '\u20a60.00M'}
+          value={stats?.revenue?.total > 0 ? formatRevenue(stats.revenue.total) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60'}
           icon={DollarSign}
           trend={{ value: '20.4%', isPositive: true, label: 'vs last month' }}
           sparklineData={revenueSparkline}
@@ -304,13 +313,6 @@ export default function DashboardPage() {
           value={newUsersCount.toLocaleString()}
           icon={UserPlus}
           trend={{ value: '8.7%', isPositive: true, label: 'last 30 days' }}
-          sparklineData={usersSparkline}
-        />
-        <StatsCard
-          title="Total Users"
-          value={totalUsers.toLocaleString()}
-          icon={Users}
-          trend={{ value: '12.5%', isPositive: true, label: 'vs last month' }}
           sparklineData={usersSparkline}
         />
       </div>
