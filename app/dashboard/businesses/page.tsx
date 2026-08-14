@@ -1,17 +1,24 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { DataTable, Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatCurrency } from '@/lib/utils';
-import { Plus, RefreshCw, CheckCircle, XCircle, Copy } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import {
+  Building2, CheckCircle2, XCircle, Star, Wallet,
+  Search, RefreshCw, ChevronLeft, ChevronRight,
+  Eye, Copy, MapPin, Phone, Mail, Globe, TrendingUp,
+  AlertTriangle, Users, ShieldCheck, Clock,
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Business {
   id: string;
@@ -47,19 +54,44 @@ interface Business {
   idBackUrl?: string;
   facialVerificationUrl?: string;
   galleryImages?: string;
-  _isIncompleteProfile?: boolean; // Flag for incomplete profiles
+  _isIncompleteProfile?: boolean;
 }
+
+// ─── Constants ───────────────────────────────────────────────────────────────
+
+const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50];
+
+const getInitial = (name?: string) => name?.charAt(0)?.toUpperCase() || '?';
+
+const formatBizDate = (dateStr: string) => {
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch {
+    return dateStr;
+  }
+};
+
+const cleanUrl = (url?: string) => url ? url.replace(/["`]/g, '').trim() : '';
+
+// ─── Component ───────────────────────────────────────────────────────────────
 
 export default function BusinessesPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [profileFilter, setProfileFilter] = useState<'all' | 'complete' | 'incomplete'>('all');
+  const [verifiedFilter, setVerifiedFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [selectedBusinesses, setSelectedBusinesses] = useState<string[]>([]);
-  const queryClient = useQueryClient();
-  const { register, handleSubmit, reset, setValue } = useForm<Partial<Business>>();
 
+  const queryClient = useQueryClient();
+  const { register, handleSubmit, reset } = useForm<Partial<Business>>();
+
+  // Fetch businesses
   const { data: businesses = [], isLoading, refetch } = useQuery({
     queryKey: ['businesses'],
     queryFn: async () => {
@@ -68,7 +100,7 @@ export default function BusinessesPage() {
     },
   });
 
-  // Fetch users with role 'business' to show incomplete profiles
+  // Fetch business users for incomplete profiles
   const { data: businessUsers = [] } = useQuery({
     queryKey: ['businessUsers'],
     queryFn: async () => {
@@ -77,51 +109,101 @@ export default function BusinessesPage() {
     },
   });
 
-  // Merge businesses with business users who don't have a business profile yet
-  const mergedBusinesses = (() => {
+  // Merge businesses with incomplete profiles
+  const mergedBusinesses = useMemo(() => {
     const businessIds = new Set(businesses.map((b: Business) => b.ownerId));
     const incompleteProfiles = businessUsers
       .filter((user: any) => !businessIds.has(user.id))
       .map((user: any) => ({
-        id: `user_${user.id}`, // Prefix to distinguish from actual businesses
+        id: `user_${user.id}`,
         name: user.name || 'Unnamed Business',
         email: user.email || 'No email',
         phone: user.phoneNumber || 'No phone',
-        address: '',
-        city: '',
-        state: '',
-        zipCode: '',
-        website: '',
-        location: '',
-        serviceLocation: '',
-        serviceArea: 0,
-        serviceAreas: '',
-        openingHours: '',
-        idType: '',
-        workDays: '',
-        workHours: '',
-        accountName: '',
-        accountNumber: '',
-        bankName: '',
-        balance: 0,
-        rating: 0,
-        reviewCount: 0,
-        confirmed: false,
-        createdAt: user.createdAt,
-        updatedAt: user.createdAt,
-        ownerId: user.id,
-        profileImageUrl: user.profileImageUrl,
-        idFrontUrl: '',
-        idBackUrl: '',
-        facialVerificationUrl: '',
-        galleryImages: '',
-        description: '',
-        _isIncompleteProfile: true, // Flag to identify incomplete profiles
+        address: '', city: '', state: '', zipCode: '', website: '',
+        location: '', serviceLocation: '', serviceArea: 0, serviceAreas: '',
+        openingHours: '', idType: '', workDays: '', workHours: '',
+        accountName: '', accountNumber: '', bankName: '',
+        balance: 0, rating: 0, reviewCount: 0, confirmed: false,
+        createdAt: user.createdAt, updatedAt: user.createdAt,
+        ownerId: user.id, profileImageUrl: user.profileImageUrl,
+        idFrontUrl: '', idBackUrl: '', facialVerificationUrl: '', galleryImages: '',
+        description: '', _isIncompleteProfile: true,
       }));
-    
     return [...businesses, ...incompleteProfiles];
-  })();
+  }, [businesses, businessUsers]);
 
+  // Stats
+  const stats = useMemo(() => {
+    const all = mergedBusinesses;
+    const complete = all.filter((b: Business) => !b._isIncompleteProfile);
+    const incomplete = all.filter((b: Business) => b._isIncompleteProfile);
+    const verified = all.filter((b: Business) => b.confirmed).length;
+    const totalBalance = all.reduce((sum: number, b: Business) => sum + (b.balance || 0), 0);
+    const avgRating = complete.length > 0
+      ? complete.reduce((sum: number, b: Business) => sum + (b.rating || 0), 0) / complete.length
+      : 0;
+    return {
+      total: all.length,
+      complete: complete.length,
+      incomplete: incomplete.length,
+      verified,
+      pending: all.length - verified,
+      totalBalance,
+      avgRating: Math.round(avgRating * 10) / 10,
+    };
+  }, [mergedBusinesses]);
+
+  // Top rated vendors for sidebar
+  const topRated = useMemo(() => {
+    return [...mergedBusinesses]
+      .filter((b: Business) => b.rating > 0)
+      .sort((a: Business, b: Business) => (b.rating || 0) - (a.rating || 0))
+      .slice(0, 5);
+  }, [mergedBusinesses]);
+
+  // Recent vendors for sidebar
+  const recentVendors = useMemo(() => {
+    return [...mergedBusinesses]
+      .sort((a: Business, b: Business) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 5);
+  }, [mergedBusinesses]);
+
+  // Filter
+  const isProfileComplete = (b: Business) => !b._isIncompleteProfile && !b.id.startsWith('user_');
+
+  const filteredBusinesses = useMemo(() => {
+    let result = [...mergedBusinesses];
+    if (profileFilter === 'complete') result = result.filter((b: Business) => isProfileComplete(b));
+    if (profileFilter === 'incomplete') result = result.filter((b: Business) => !isProfileComplete(b));
+    if (verifiedFilter === 'verified') result = result.filter((b: Business) => b.confirmed);
+    if (verifiedFilter === 'pending') result = result.filter((b: Business) => !b.confirmed);
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter((b: Business) =>
+        b.name?.toLowerCase().includes(q) ||
+        b.email?.toLowerCase().includes(q) ||
+        b.phone?.toLowerCase().includes(q) ||
+        b.city?.toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [mergedBusinesses, profileFilter, verifiedFilter, searchQuery]);
+
+  // Pagination
+  const totalPages = Math.ceil(filteredBusinesses.length / itemsPerPage);
+  const paginatedBusinesses = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredBusinesses.slice(start, start + itemsPerPage);
+  }, [filteredBusinesses, currentPage, itemsPerPage]);
+
+  // Reset page on filter change
+  const handleProfileFilterChange = (filter: 'all' | 'complete' | 'incomplete') => {
+    setProfileFilter(filter);
+    setSelectedBusinesses([]);
+    setCurrentPage(1);
+  };
+
+  // Mutations
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<Business> }) => {
       const response = await apiClient.put(`/businesses/${id}`, data);
@@ -144,63 +226,6 @@ export default function BusinessesPage() {
     },
   });
 
-  const columns: Column<Business>[] = [
-    {
-      key: 'select',
-      label: '',
-      render: (business) => (
-        <input
-          type="checkbox"
-          checked={selectedBusinesses.includes(business.id)}
-          onChange={() => toggleSelection(business.id)}
-          className="w-4 h-4 rounded border-gray-300 text-[#B28B53] focus:ring-[#B28B53] cursor-pointer"
-        />
-      ),
-    },
-    {
-      key: 'name',
-      label: 'Business Name',
-      sortable: true,
-      render: (business) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium">{business.name}</span>
-          {business._isIncompleteProfile && (
-            <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded-full">
-              Incomplete Profile
-            </span>
-          )}
-        </div>
-      ),
-    },
-    { key: 'email', label: 'Email', sortable: true },
-    { key: 'phone', label: 'Phone' },
-    { key: 'city', label: 'City', sortable: true },
-    {
-      key: 'balance',
-      label: 'Balance',
-      sortable: true,
-      render: (business) => formatCurrency(business.balance || 0),
-    },
-    {
-      key: 'rating',
-      label: 'Rating',
-      sortable: true,
-      render: (business) => `⭐ ${business.rating?.toFixed(1) || 0} (${business.reviewCount || 0})`,
-    },
-    {
-      key: 'confirmed',
-      label: 'Status',
-      render: (business) => (
-        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-          business.confirmed ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-        }`}>
-          {business.confirmed ? 'Verified' : 'Pending'}
-        </span>
-      ),
-    },
-    { key: 'createdAt', label: 'Created', sortable: true, render: (b) => formatDate(b.createdAt) },
-  ];
-
   const handleRefresh = async () => {
     try {
       setIsRefreshing(true);
@@ -215,10 +240,7 @@ export default function BusinessesPage() {
 
   const handleEdit = (business: Business) => {
     setSelectedBusiness(business);
-    reset({
-      ...business,
-      confirmed: String(business.confirmed) as any,
-    });
+    reset({ ...business, confirmed: String(business.confirmed) as any });
     setIsEditModalOpen(true);
   };
 
@@ -233,52 +255,28 @@ export default function BusinessesPage() {
     }
   };
 
-  // Check if business has complete profile (is in actual businesses table)
-  const isProfileComplete = (business: Business) => {
-    // If it has the incomplete flag, it's incomplete
-    if (business._isIncompleteProfile) return false;
-    // If it's from the actual businesses table (has real business data), it's complete
-    return !business.id.startsWith('user_');
-  };
-
-  // Filter businesses based on profile completion
-  const filteredBusinesses = mergedBusinesses.filter((business: Business) => {
-    if (profileFilter === 'complete') return isProfileComplete(business);
-    if (profileFilter === 'incomplete') return !isProfileComplete(business);
-    return true;
-  });
-
-  // Count businesses
-  const completeCount = mergedBusinesses.filter((b: Business) => isProfileComplete(b)).length;
-  const incompleteCount = mergedBusinesses.filter((b: Business) => !isProfileComplete(b)).length;
-
-  // Toggle selection
   const toggleSelection = (id: string) => {
-    setSelectedBusinesses(prev => 
-      prev.includes(id) ? prev.filter(bId => bId !== id) : [...prev, id]
+    setSelectedBusinesses((prev) =>
+      prev.includes(id) ? prev.filter((bId) => bId !== id) : [...prev, id]
     );
   };
 
-  // Select all
   const selectAll = () => {
-    if (selectedBusinesses.length === filteredBusinesses.length) {
+    if (selectedBusinesses.length === paginatedBusinesses.length) {
       setSelectedBusinesses([]);
     } else {
-      setSelectedBusinesses(filteredBusinesses.map((b: Business) => b.id));
+      setSelectedBusinesses(paginatedBusinesses.map((b: Business) => b.id));
     }
   };
 
-  // Copy selected businesses info
   const copySelectedInfo = () => {
     const selected = filteredBusinesses.filter((b: Business) => selectedBusinesses.includes(b.id));
     const text = selected.map((b: Business) => `${b.name} - ${b.email || 'No email'}`).join('\n');
     navigator.clipboard.writeText(text);
-    alert(`Copied ${selected.length} business(es) info to clipboard`);
   };
 
   const onSubmitEdit = (data: Partial<Business>) => {
     if (selectedBusiness) {
-      // Cast fields
       const formattedData = {
         ...data,
         confirmed: String(data.confirmed) === 'true',
@@ -292,124 +290,514 @@ export default function BusinessesPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[1600px] mx-auto w-full">
+      {/* Page Header */}
       <div className="flex items-center justify-between">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold text-gray-900">Businesses Management</h1>
-            <span className="px-3 py-1 bg-[#B28B53]/10 text-[#B28B53] rounded-full text-sm font-semibold">
-              {mergedBusinesses.length} total
-            </span>
+          <h3 className="text-xl font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+            Manage all vendors on the platform
+          </h3>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing || isLoading}
+            className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+          >
+            <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
+            {isRefreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Total Vendors</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {stats.total}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <Building2 className="w-5 h-5" />
+            </div>
           </div>
-          <p className="text-gray-600 mt-1">Manage all registered businesses</p>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-[#795825]">
+            <Building2 className="w-3.5 h-3.5" />
+            <span>All registered vendors</span>
+          </div>
         </div>
-        <Button 
-          variant="secondary" 
-          onClick={handleRefresh}
-          disabled={isRefreshing || isLoading}
-        >
-          <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </Button>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Verified</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {stats.verified}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center text-green-600">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-green-600">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{stats.total > 0 ? Math.round((stats.verified / stats.total) * 100) : 0}% verification rate</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Pending</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {stats.pending}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-amber-600">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>Awaiting verification</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Avg. Rating</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {stats.avgRating}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-yellow-50 flex items-center justify-center text-yellow-600">
+              <Star className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-yellow-600">
+            <Star className="w-3.5 h-3.5" />
+            <span>Across all vendors</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Total Balance</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {formatCurrency(stats.totalBalance)}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600">
+              <Wallet className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-blue-600">
+            <Wallet className="w-3.5 h-3.5" />
+            <span>Combined vendor balance</span>
+          </div>
+        </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow">
-        <div className="p-6">
-          {isLoading ? (
-            <div className="text-center py-8 text-gray-500">Loading...</div>
-          ) : (
-            <>
-              {/* Filter Buttons */}
-              <div className="mb-4 flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-2">
+      {/* 12-Column Grid: Table + Sidebar */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Left: Table Area (9 cols) */}
+        <div className="col-span-12 lg:col-span-9 space-y-4">
+          {/* Tabs + Filter Bar */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow">
+            {/* Tabs */}
+            <div className="flex items-center gap-1 px-4 pt-4 border-b border-[#d2c4b5]/10">
+              {(['all', 'complete', 'incomplete'] as const).map((tab) => {
+                const count = tab === 'all' ? stats.total : tab === 'complete' ? stats.complete : stats.incomplete;
+                return (
                   <button
-                    onClick={() => { setProfileFilter('all'); setSelectedBusinesses([]); }}
-                    className={`px-4 py-2 rounded-lg font-medium transition-all ${
-                      profileFilter === 'all'
-                        ? 'bg-[#B28B53] text-white shadow-md'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    All ({mergedBusinesses.length})
-                  </button>
-                  <button
-                    onClick={() => { setProfileFilter('complete'); setSelectedBusinesses([]); }}
-                    className={`px-4 py-2 rounded-lg font-medium transition-all ${
-                      profileFilter === 'complete'
-                        ? 'bg-green-600 text-white shadow-md'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    <CheckCircle className="w-4 h-4 inline mr-1" />
-                    Complete ({completeCount})
-                  </button>
-                  <button
-                    onClick={() => { setProfileFilter('incomplete'); setSelectedBusinesses([]); }}
-                    className={`px-4 py-2 rounded-lg font-medium transition-all ${
-                      profileFilter === 'incomplete'
-                        ? 'bg-red-600 text-white shadow-md'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    <XCircle className="w-4 h-4 inline mr-1" />
-                    Incomplete ({incompleteCount})
-                  </button>
-                </div>
-                
-                {/* Selection Controls */}
-                {filteredBusinesses.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={selectAll}
-                      className="text-sm"
-                    >
-                      {selectedBusinesses.length === filteredBusinesses.length ? 'Deselect All' : 'Select All'}
-                    </Button>
-                    {selectedBusinesses.length > 0 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={copySelectedInfo}
-                        className="text-sm"
-                      >
-                        <Copy className="w-4 h-4 mr-1" />
-                        Copy {selectedBusinesses.length} Selected
-                      </Button>
+                    key={tab}
+                    onClick={() => handleProfileFilterChange(tab)}
+                    className={cn(
+                      'px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors',
+                      profileFilter === tab
+                        ? 'border-[#795825] text-[#795825]'
+                        : 'border-transparent text-[#5f5e5e] hover:text-[#0b1c30]'
                     )}
-                  </div>
-                )}
-              </div>
+                  >
+                    {tab === 'all' ? 'All' : tab === 'complete' ? 'Complete' : 'Incomplete'} ({count})
+                  </button>
+                );
+              })}
+            </div>
 
-              {/* Pagination at top */}
-              <div className="mb-4 flex items-center justify-between">
-                <div className="text-sm text-gray-700">
-                  Showing {Math.min(1, filteredBusinesses.length)} to {Math.min(10, filteredBusinesses.length)} of {filteredBusinesses.length} results
-                </div>
+            {/* Filters */}
+            <div className="p-4 flex flex-wrap items-center gap-4">
+              <div className="flex-1 min-w-[250px] relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5f5e5e]" />
+                <input
+                  type="text"
+                  placeholder="Search by name, email, phone, or city..."
+                  value={searchQuery}
+                  onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                  className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#795825] focus:ring-1 focus:ring-[#795825]/20"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <select
+                  value={verifiedFilter}
+                  onChange={(e) => { setVerifiedFilter(e.target.value); setCurrentPage(1); }}
+                  className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
+                >
+                  <option value="">All Status</option>
+                  <option value="verified">Verified</option>
+                  <option value="pending">Pending</option>
+                </select>
+                {(searchQuery || verifiedFilter) && (
+                  <button
+                    onClick={() => { setSearchQuery(''); setVerifiedFilter(''); }}
+                    className="text-xs text-[#795825] font-semibold hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
                 {selectedBusinesses.length > 0 && (
-                  <div className="text-sm font-medium text-[#B28B53]">
-                    {selectedBusinesses.length} selected
-                  </div>
+                  <button
+                    onClick={copySelectedInfo}
+                    className="flex items-center gap-1.5 text-xs text-[#795825] font-semibold bg-[#795825]/10 px-3 py-1.5 rounded-lg"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy {selectedBusinesses.length} selected
+                  </button>
                 )}
               </div>
+            </div>
+          </div>
 
-              <DataTable
-                data={filteredBusinesses}
-                columns={columns}
-                onView={handleView}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                searchPlaceholder="Search businesses..."
-                itemsPerPage={10}
-                isLoading={isLoading}
-                emptyMessage="No businesses found"
-              />
-            </>
-          )}
+          {/* Table */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow overflow-hidden">
+            <div className="overflow-x-auto">
+              {isLoading ? (
+                <div className="text-center py-12 text-[#5f5e5e]">Loading vendors...</div>
+              ) : paginatedBusinesses.length === 0 ? (
+                <div className="text-center py-12 text-[#5f5e5e]">No vendors found</div>
+              ) : (
+                <table className="w-full border-collapse">
+                  <thead>
+                    <tr className="text-left border-b border-[#d2c4b5]/10">
+                      <th className="px-4 py-4 w-10">
+                        <input
+                          type="checkbox"
+                          checked={selectedBusinesses.length === paginatedBusinesses.length && paginatedBusinesses.length > 0}
+                          onChange={selectAll}
+                          className="w-4 h-4 rounded accent-[#795825]"
+                        />
+                      </th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Vendor</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Contact</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Location</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Rating</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Balance</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Joined</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#d2c4b5]/5">
+                    {paginatedBusinesses.map((biz: Business) => (
+                      <tr key={biz.id} className="hover:bg-[#B28B53]/5 transition-colors group">
+                        {/* Checkbox */}
+                        <td className="px-4 py-4">
+                          <input
+                            type="checkbox"
+                            checked={selectedBusinesses.includes(biz.id)}
+                            onChange={() => toggleSelection(biz.id)}
+                            className="w-4 h-4 rounded accent-[#795825]"
+                          />
+                        </td>
+
+                        {/* Vendor */}
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            {biz.profileImageUrl ? (
+                              <img src={cleanUrl(biz.profileImageUrl)} alt={biz.name} className="w-9 h-9 rounded-lg object-cover flex-shrink-0" />
+                            ) : (
+                              <div className="w-9 h-9 rounded-lg bg-[#eff4ff] flex items-center justify-center flex-shrink-0">
+                                <span className="text-xs font-bold text-[#795825]">{getInitial(biz.name)}</span>
+                              </div>
+                            )}
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-semibold text-[#0b1c30] leading-none">{biz.name}</p>
+                                {biz._isIncompleteProfile && (
+                                  <span className="px-1.5 py-0.5 bg-red-50 text-red-600 text-[9px] font-bold rounded">INCOMPLETE</span>
+                                )}
+                              </div>
+                              {biz.description && (
+                                <p className="text-[11px] text-[#5f5e5e] mt-1 truncate max-w-[200px]">{biz.description}</p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Contact */}
+                        <td className="px-6 py-4">
+                          <p className="text-xs text-[#0b1c30]">{biz.email}</p>
+                          <p className="text-[11px] text-[#5f5e5e] mt-0.5">{biz.phone || '—'}</p>
+                        </td>
+
+                        {/* Location */}
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-[#807568]" />
+                            <span className="text-xs text-[#5f5e5e]">{biz.city || biz.serviceLocation || '—'}</span>
+                          </div>
+                        </td>
+
+                        {/* Rating */}
+                        <td className="px-6 py-4">
+                          {biz.rating > 0 ? (
+                            <div className="flex items-center gap-1.5">
+                              <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+                              <span className="text-sm font-semibold text-[#0b1c30]">{biz.rating.toFixed(1)}</span>
+                              <span className="text-[10px] text-[#5f5e5e]">({biz.reviewCount || 0})</span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#807568]">No ratings</span>
+                          )}
+                        </td>
+
+                        {/* Balance */}
+                        <td className="px-6 py-4 text-sm font-bold text-[#0b1c30] text-right">
+                          {formatCurrency(biz.balance || 0)}
+                        </td>
+
+                        {/* Status */}
+                        <td className="px-6 py-4">
+                          {biz.confirmed ? (
+                            <div className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 text-green-600" />
+                              <span className="text-xs font-bold text-green-700">Verified</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <XCircle className="w-4 h-4 text-amber-500" />
+                              <span className="text-xs font-bold text-amber-600">Pending</span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Joined */}
+                        <td className="px-6 py-4 text-sm text-[#5f5e5e]">
+                          {formatBizDate(biz.createdAt)}
+                        </td>
+
+                        {/* Actions */}
+                        <td className="px-6 py-4 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleView(biz)}
+                              className="w-7 h-7 rounded flex items-center justify-center text-blue-600 hover:bg-blue-50 transition-colors"
+                              title="View Details"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleEdit(biz)}
+                              className="w-7 h-7 rounded flex items-center justify-center text-[#795825] hover:bg-[#795825]/10 transition-colors"
+                              title="Edit"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                            </button>
+                            <button
+                              onClick={() => handleDelete(biz)}
+                              className="w-7 h-7 rounded flex items-center justify-center text-[#ba1a1a] hover:bg-[#ba1a1a]/10 transition-colors"
+                              title="Delete"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Pagination Footer */}
+            <div className="px-6 py-4 flex items-center justify-between border-t border-[#d2c4b5]/10">
+              <p className="text-sm text-[#5f5e5e]">
+                Showing {filteredBusinesses.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredBusinesses.length)} of {filteredBusinesses.length} vendors
+              </p>
+              <div className="flex items-center gap-2">
+                <select
+                  value={itemsPerPage}
+                  onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
+                  className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-3 py-1.5 text-xs text-[#0b1c30] focus:outline-none focus:border-[#795825]"
+                >
+                  {ITEMS_PER_PAGE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>{n} / page</option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="w-8 h-8 flex items-center justify-center rounded border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff] transition-colors disabled:opacity-40"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                  let page: number;
+                  if (totalPages <= 5) page = i + 1;
+                  else if (currentPage <= 3) page = i + 1;
+                  else if (currentPage >= totalPages - 2) page = totalPages - 4 + i;
+                  else page = currentPage - 2 + i;
+                  return (
+                    <button
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                      className={cn(
+                        'w-8 h-8 flex items-center justify-center rounded text-xs font-semibold transition-colors',
+                        currentPage === page ? 'bg-[#795825] text-white' : 'border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff]'
+                      )}
+                    >
+                      {page}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="w-8 h-8 flex items-center justify-center rounded border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff] transition-colors disabled:opacity-40"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Sidebar (3 cols) */}
+        <div className="col-span-12 lg:col-span-3 space-y-6">
+          {/* Verification Status */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow p-5">
+            <h4 className="text-sm font-bold text-[#0b1c30] mb-4" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+              Verification Status
+            </h4>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-600" />
+                  <span className="text-sm text-[#0b1c30]">Verified</span>
+                </div>
+                <span className="text-sm font-bold text-green-600">{stats.verified}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-amber-500" />
+                  <span className="text-sm text-[#0b1c30]">Pending</span>
+                </div>
+                <span className="text-sm font-bold text-amber-600">{stats.pending}</span>
+              </div>
+              <div className="mt-2 h-2 bg-[#f0f0f0] rounded-full overflow-hidden">
+                <div className="h-full bg-green-500 rounded-full transition-all duration-500" style={{ width: `${stats.total > 0 ? (stats.verified / stats.total) * 100 : 0}%` }} />
+              </div>
+              <p className="text-[11px] text-[#5f5e5e] text-center">
+                {stats.total > 0 ? Math.round((stats.verified / stats.total) * 100) : 0}% verified
+              </p>
+            </div>
+          </div>
+
+          {/* Profile Completeness */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow p-5">
+            <h4 className="text-sm font-bold text-[#0b1c30] mb-4" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+              Profile Status
+            </h4>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-600" />
+                  <span className="text-sm text-[#0b1c30]">Complete</span>
+                </div>
+                <span className="text-sm font-bold text-[#0b1c30]">{stats.complete}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-red-500" />
+                  <span className="text-sm text-[#0b1c30]">Incomplete</span>
+                </div>
+                <span className="text-sm font-bold text-red-600">{stats.incomplete}</span>
+              </div>
+              <div className="mt-2 h-2 bg-[#f0f0f0] rounded-full overflow-hidden">
+                <div className="h-full bg-green-500 rounded-full transition-all duration-500" style={{ width: `${stats.total > 0 ? (stats.complete / stats.total) * 100 : 0}%` }} />
+              </div>
+              <p className="text-[11px] text-[#5f5e5e] text-center">
+                {stats.total > 0 ? Math.round((stats.complete / stats.total) * 100) : 0}% complete
+              </p>
+            </div>
+          </div>
+
+          {/* Top Rated Vendors */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow p-5">
+            <h4 className="text-sm font-bold text-[#0b1c30] mb-4" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+              Top Rated Vendors
+            </h4>
+            <div className="space-y-3">
+              {topRated.length === 0 ? (
+                <p className="text-xs text-[#5f5e5e]">No ratings yet</p>
+              ) : (
+                topRated.map((biz: Business, i: number) => (
+                  <div key={biz.id} className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-[#807568] w-4">#{i + 1}</span>
+                    <div className="w-8 h-8 rounded-lg bg-[#eff4ff] flex items-center justify-center flex-shrink-0">
+                      <span className="text-[10px] font-bold text-[#795825]">{getInitial(biz.name)}</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-[#0b1c30] truncate">{biz.name}</p>
+                      <div className="flex items-center gap-1">
+                        <Star className="w-3 h-3 text-yellow-500 fill-yellow-500" />
+                        <span className="text-[11px] font-semibold text-[#0b1c30]">{biz.rating.toFixed(1)}</span>
+                        <span className="text-[10px] text-[#5f5e5e]">({biz.reviewCount})</span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Recent Vendors */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow p-5">
+            <h4 className="text-sm font-bold text-[#0b1c30] mb-4" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+              Recent Vendors
+            </h4>
+            <div className="space-y-3">
+              {recentVendors.map((biz: Business) => (
+                <div key={biz.id} className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#eff4ff] flex items-center justify-center flex-shrink-0">
+                    <span className="text-[10px] font-bold text-[#795825]">{getInitial(biz.name)}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-[#0b1c30] truncate">{biz.name}</p>
+                    <p className="text-[10px] text-[#5f5e5e]">{formatBizDate(biz.createdAt)}</p>
+                  </div>
+                  {biz.confirmed ? (
+                    <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />
+                  ) : (
+                    <XCircle className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
+      {/* Edit Modal */}
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Business" size="lg">
         <form key={selectedBusiness?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4 overflow-y-auto max-h-[80vh] p-1">
           <div className="grid grid-cols-2 gap-4">
@@ -449,9 +837,7 @@ export default function BusinessesPage() {
           <Input label="Address" {...register('address')} />
           <Textarea label="Description" {...register('description')} />
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
-              Cancel
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={updateMutation.isPending}>
               {updateMutation.isPending ? 'Updating...' : 'Update Business'}
             </Button>
@@ -459,269 +845,154 @@ export default function BusinessesPage() {
         </form>
       </Modal>
 
-      <Modal isOpen={isViewModalOpen} onClose={() => setIsViewModalOpen(false)} title="Business Details" size="xl">
+      {/* View Details Modal */}
+      <Modal isOpen={isViewModalOpen} onClose={() => setIsViewModalOpen(false)} title="Vendor Details" size="xl">
         {selectedBusiness && (
           <div className="space-y-6 overflow-y-auto max-h-[80vh] p-4">
-            {/* Header Section with Profile Image */}
+            {/* Header */}
             <div className="flex items-start gap-6">
-              <div className="w-24 h-24 rounded-full overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200">
+              <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#eff4ff] flex-shrink-0">
                 {selectedBusiness.profileImageUrl ? (
-                  <img 
-                    src={selectedBusiness.profileImageUrl.replace(/["`]/g, '').trim()} 
-                    alt={selectedBusiness.name}
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://via.placeholder.com/150?text=No+Image';
-                    }}
-                  />
+                  <img src={cleanUrl(selectedBusiness.profileImageUrl)} alt={selectedBusiness.name} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = 'https://via.placeholder.com/150?text=No+Image'; }} />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-gray-400">
-                    No Image
+                  <div className="w-full h-full flex items-center justify-center">
+                    <span className="text-2xl font-bold text-[#795825]">{getInitial(selectedBusiness.name)}</span>
                   </div>
                 )}
               </div>
               <div className="flex-1">
-                <h2 className="text-2xl font-bold text-gray-900">{selectedBusiness.name}</h2>
-                <p className="text-gray-500 mt-1">{selectedBusiness.description || 'No description provided'}</p>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-xl font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>{selectedBusiness.name}</h2>
+                  {selectedBusiness._isIncompleteProfile && (
+                    <span className="px-2 py-0.5 bg-red-50 text-red-600 text-[10px] font-bold rounded">INCOMPLETE PROFILE</span>
+                  )}
+                </div>
+                <p className="text-sm text-[#5f5e5e] mt-1">{selectedBusiness.description || 'No description provided'}</p>
                 <div className="flex flex-wrap gap-2 mt-3">
-                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                    selectedBusiness.confirmed ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                  }`}>
+                  <span className={cn('px-3 py-1 rounded-lg text-[11px] font-bold', selectedBusiness.confirmed ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700')}>
                     {selectedBusiness.confirmed ? 'Verified' : 'Pending Verification'}
                   </span>
-                  <span className="px-2 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
-                    {selectedBusiness.serviceLocation || 'N/A'}
-                  </span>
-                  <span className="px-2 py-1 text-xs font-medium rounded-full bg-purple-100 text-purple-800">
-                    Rating: {selectedBusiness.rating} ({selectedBusiness.reviewCount} reviews)
-                  </span>
-                  <span className="px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-800">
-                    Balance: {formatCurrency(selectedBusiness.balance)}
-                  </span>
+                  {selectedBusiness.serviceLocation && (
+                    <span className="px-3 py-1 rounded-lg text-[11px] font-bold bg-blue-100 text-blue-700">{selectedBusiness.serviceLocation}</span>
+                  )}
+                  {selectedBusiness.rating > 0 && (
+                    <span className="px-3 py-1 rounded-lg text-[11px] font-bold bg-yellow-100 text-yellow-700 flex items-center gap-1">
+                      <Star className="w-3 h-3 fill-yellow-600 text-yellow-600" /> {selectedBusiness.rating.toFixed(1)} ({selectedBusiness.reviewCount} reviews)
+                    </span>
+                  )}
+                  <span className="px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700">{formatCurrency(selectedBusiness.balance)}</span>
                 </div>
               </div>
             </div>
 
-            {/* Contact & Location Info */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <h3 className="font-semibold text-gray-900 mb-3">Contact Information</h3>
+            {/* Contact & Location */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-[#f8f9ff] p-4 rounded-xl">
+                <h3 className="font-bold text-[#0b1c30] mb-3 text-sm">Contact Information</h3>
                 <div className="space-y-2 text-sm">
-                  <p><span className="text-gray-500 w-20 inline-block">Email:</span> {selectedBusiness.email || 'N/A'}</p>
-                  <p><span className="text-gray-500 w-20 inline-block">Phone:</span> {selectedBusiness.phone || 'N/A'}</p>
-                  <p><span className="text-gray-500 w-20 inline-block">Website:</span> {selectedBusiness.website ? <a href={selectedBusiness.website.replace(/["`]/g, '').trim()} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">{selectedBusiness.website.replace(/["`]/g, '').trim()}</a> : 'N/A'}</p>
-                  <p><span className="text-gray-500 w-20 inline-block">Owner ID:</span> {selectedBusiness.ownerId || 'N/A'}</p>
-                  <p><span className="text-gray-500 w-20 inline-block">Created:</span> {formatDate(selectedBusiness.createdAt)}</p>
+                  <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-[#807568]" /><span className="text-[#5f5e5e]">{selectedBusiness.email || 'N/A'}</span></div>
+                  <div className="flex items-center gap-2"><Phone className="w-4 h-4 text-[#807568]" /><span className="text-[#5f5e5e]">{selectedBusiness.phone || 'N/A'}</span></div>
+                  {selectedBusiness.website && (
+                    <div className="flex items-center gap-2"><Globe className="w-4 h-4 text-[#807568]" /><a href={cleanUrl(selectedBusiness.website)} target="_blank" rel="noopener noreferrer" className="text-[#795825] hover:underline">{cleanUrl(selectedBusiness.website)}</a></div>
+                  )}
+                  <p className="text-[11px] text-[#807568] mt-2">Owner ID: {selectedBusiness.ownerId || 'N/A'}</p>
+                  <p className="text-[11px] text-[#807568]">Created: {formatDate(selectedBusiness.createdAt)}</p>
                 </div>
               </div>
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <h3 className="font-semibold text-gray-900 mb-3">Location Details</h3>
+              <div className="bg-[#f8f9ff] p-4 rounded-xl">
+                <h3 className="font-bold text-[#0b1c30] mb-3 text-sm">Location Details</h3>
                 <div className="space-y-2 text-sm">
-                  <p><span className="text-gray-500 w-24 inline-block">Address:</span> {selectedBusiness.address || 'N/A'}</p>
-                  <p><span className="text-gray-500 w-24 inline-block">City/State:</span> {selectedBusiness.city || '-'}, {selectedBusiness.state || '-'}</p>
-                  <p><span className="text-gray-500 w-24 inline-block">Zip Code:</span> {selectedBusiness.zipCode || 'N/A'}</p>
-                  <p><span className="text-gray-500 w-24 inline-block">Coords:</span> {selectedBusiness.location || 'N/A'}</p>
-                  <p><span className="text-gray-500 w-24 inline-block">Service Area:</span> {selectedBusiness.serviceArea} km</p>
-                  <p><span className="text-gray-500 w-24 inline-block">Areas:</span> {selectedBusiness.serviceAreas || 'N/A'}</p>
+                  <p><span className="text-[#807568]">Address:</span> <span className="text-[#5f5e5e]">{selectedBusiness.address || 'N/A'}</span></p>
+                  <p><span className="text-[#807568]">City/State:</span> <span className="text-[#5f5e5e]">{selectedBusiness.city || '—'}, {selectedBusiness.state || '—'}</span></p>
+                  <p><span className="text-[#807568]">Service Area:</span> <span className="text-[#5f5e5e]">{selectedBusiness.serviceArea || 0} km</span></p>
+                  <p><span className="text-[#807568]">Areas:</span> <span className="text-[#5f5e5e]">{selectedBusiness.serviceAreas || 'N/A'}</span></p>
                 </div>
               </div>
             </div>
 
-            {/* Banking Information */}
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <h3 className="font-semibold text-gray-900 mb-3">Banking Details</h3>
+            {/* Banking */}
+            <div className="bg-[#f8f9ff] p-4 rounded-xl">
+              <h3 className="font-bold text-[#0b1c30] mb-3 text-sm">Banking Details</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                <div>
-                  <span className="text-gray-500 block">Bank Name</span>
-                  <span className="font-medium">{selectedBusiness.bankName || 'N/A'}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block">Account Name</span>
-                  <span className="font-medium">{selectedBusiness.accountName || 'N/A'}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block">Account Number</span>
-                  <span className="font-medium">{selectedBusiness.accountNumber || 'N/A'}</span>
-                </div>
+                <div><span className="text-[#807568] block text-xs">Bank</span><span className="font-medium text-[#0b1c30]">{selectedBusiness.bankName || 'N/A'}</span></div>
+                <div><span className="text-[#807568] block text-xs">Account Name</span><span className="font-medium text-[#0b1c30]">{selectedBusiness.accountName || 'N/A'}</span></div>
+                <div><span className="text-[#807568] block text-xs">Account Number</span><span className="font-medium text-[#0b1c30]">{selectedBusiness.accountNumber || 'N/A'}</span></div>
               </div>
             </div>
 
             {/* Verification Documents */}
             <div>
-              <h3 className="font-semibold text-gray-900 mb-3">Verification Documents</h3>
+              <h3 className="font-bold text-[#0b1c30] mb-3 text-sm">Verification Documents</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="border rounded-lg p-2">
-                  <p className="text-xs text-gray-500 mb-2">ID Type: {selectedBusiness.idType || 'N/A'}</p>
-                  <p className="text-sm font-medium mb-2">ID Front</p>
-                  <div className="aspect-video bg-gray-100 rounded overflow-hidden">
-                    {selectedBusiness.idFrontUrl ? (
-                      <a href={selectedBusiness.idFrontUrl.replace(/["`]/g, '').trim()} target="_blank" rel="noopener noreferrer">
-                        <img 
-                            src={selectedBusiness.idFrontUrl.replace(/["`]/g, '').trim()} 
-                            alt="ID Front" 
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x200?text=Error+Loading+Image';
-                            }}
-                        />
-                      </a>
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">No Image</div>
-                    )}
-                  </div>
-                </div>
-                <div className="border rounded-lg p-2">
-                  <p className="text-xs text-gray-500 mb-2">&nbsp;</p>
-                  <p className="text-sm font-medium mb-2">ID Back</p>
-                  <div className="aspect-video bg-gray-100 rounded overflow-hidden">
-                    {selectedBusiness.idBackUrl ? (
-                      <a href={selectedBusiness.idBackUrl.replace(/["`]/g, '').trim()} target="_blank" rel="noopener noreferrer">
-                        <img 
-                            src={selectedBusiness.idBackUrl.replace(/["`]/g, '').trim()} 
-                            alt="ID Back" 
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x200?text=Error+Loading+Image';
-                            }}
-                        />
-                      </a>
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">No Image</div>
-                    )}
-                  </div>
-                </div>
-                <div className="border rounded-lg p-2">
-                  <p className="text-xs text-gray-500 mb-2">&nbsp;</p>
-                  <p className="text-sm font-medium mb-2">Facial Verification</p>
-                  <div className="aspect-video bg-gray-100 rounded overflow-hidden">
-                    {selectedBusiness.facialVerificationUrl ? (
-                      <a href={selectedBusiness.facialVerificationUrl.replace(/["`]/g, '').trim()} target="_blank" rel="noopener noreferrer">
-                        <img 
-                            src={selectedBusiness.facialVerificationUrl.replace(/["`]/g, '').trim()} 
-                            alt="Facial Verification" 
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x200?text=Error+Loading+Image';
-                            }}
-                        />
-                      </a>
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">No Image</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Gallery Images */}
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-3">Gallery Images</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {(() => {
-                  try {
-                    let images: string[] = [];
-                    if (selectedBusiness.galleryImages) {
-                        // Handle potential double stringification or format issues
-                        let cleanStr = selectedBusiness.galleryImages;
-                        if (cleanStr.startsWith('"') && cleanStr.endsWith('"')) {
-                            cleanStr = cleanStr.slice(1, -1).replace(/\\"/g, '"');
-                        }
-                        try {
-                            const parsed = JSON.parse(cleanStr);
-                            if (Array.isArray(parsed)) {
-                                images = parsed.map((url: string) => url.replace(/["`]/g, '').trim());
-                            }
-                        } catch (e) {
-                             // Fallback for simple comma separated or raw array string
-                             if (cleanStr.startsWith('[') && cleanStr.endsWith(']')) {
-                                const content = cleanStr.slice(1, -1);
-                                images = content.split(',').map(s => s.replace(/["`\\]/g, '').trim()).filter(Boolean);
-                             }
-                        }
-                    }
-                    
-                    if (images.length === 0) {
-                        return <p className="text-gray-500 text-sm col-span-full">No gallery images available.</p>;
-                    }
-
-                    return images.map((url, index) => (
-                      <div key={index} className="aspect-square bg-gray-100 rounded overflow-hidden border border-gray-200">
-                        <a href={url} target="_blank" rel="noopener noreferrer">
-                             <img 
-                                src={url} 
-                                alt={`Gallery ${index + 1}`} 
-                                className="w-full h-full object-cover"
-                                onError={(e) => {
-                                    (e.target as HTMLImageElement).src = 'https://via.placeholder.com/150?text=Error';
-                                }}
-                             />
-                        </a>
+                {(['idFrontUrl', 'idBackUrl', 'facialVerificationUrl'] as const).map((field) => {
+                  const labels = { idFrontUrl: 'ID Front', idBackUrl: 'ID Back', facialVerificationUrl: 'Facial Verification' };
+                  const url = cleanUrl(selectedBusiness[field]);
+                  return (
+                    <div key={field} className="border border-[#d2c4b5]/20 rounded-xl p-2">
+                      <p className="text-xs text-[#807568] mb-2">{labels[field]}</p>
+                      <div className="aspect-video bg-[#f8f9ff] rounded-lg overflow-hidden">
+                        {url ? (
+                          <a href={url} target="_blank" rel="noopener noreferrer">
+                            <img src={url} alt={labels[field]} className="w-full h-full object-cover hover:scale-105 transition-transform" onError={(e) => { (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x200?text=Error'; }} />
+                          </a>
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#807568] text-xs">No Image</div>
+                        )}
                       </div>
-                    ));
-                  } catch (e) {
-                    return <p className="text-red-500 text-sm col-span-full">Error loading gallery images</p>;
-                  }
-                })()}
+                    </div>
+                  );
+                })}
               </div>
             </div>
-            
-            {/* Work Hours & Schedule */}
-            <div className="bg-gray-50 p-4 rounded-lg">
-                <h3 className="font-semibold text-gray-900 mb-3">Work Schedule</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <span className="text-gray-500 block text-xs mb-1">Opening Days</span>
-                        <p className="text-sm">
-                            {(() => {
-                                try {
-                                    if (!selectedBusiness.openingHours) return 'N/A';
-                                    let days = selectedBusiness.openingHours;
-                                    // Try parsing if it looks like JSON array
-                                    if (days.startsWith('[') || days.startsWith('"[')) {
-                                        const clean = days.replace(/^"|"$/g, '').replace(/\\"/g, '"');
-                                        const parsed = JSON.parse(clean);
-                                        return Array.isArray(parsed) ? parsed.join(', ') : days;
-                                    }
-                                    return days;
-                                } catch (e) {
-                                    return selectedBusiness.openingHours || 'N/A';
-                                }
-                            })()}
-                        </p>
-                    </div>
-                    <div>
-                        <span className="text-gray-500 block text-xs mb-1">Work Hours</span>
-                        <div className="text-sm space-y-1">
-                            {(() => {
-                                try {
-                                    if (!selectedBusiness.workHours) return <p>N/A</p>;
-                                    let hoursStr = selectedBusiness.workHours;
-                                    if (hoursStr.startsWith('"') && hoursStr.endsWith('"')) {
-                                        hoursStr = hoursStr.slice(1, -1).replace(/\\"/g, '"');
-                                    }
-                                    const hours = JSON.parse(hoursStr);
-                                    if (typeof hours === 'object' && hours !== null) {
-                                        return Object.entries(hours).map(([day, time]: [string, any]) => (
-                                            <div key={day} className="flex justify-between max-w-xs">
-                                                <span className="font-medium">{day}:</span>
-                                                <span>{time.open} - {time.close}</span>
-                                            </div>
-                                        ));
-                                    }
-                                    return <p>{String(selectedBusiness.workHours)}</p>;
-                                } catch (e) {
-                                    return <p>{String(selectedBusiness.workHours || 'N/A')}</p>;
-                                }
-                            })()}
-                        </div>
-                    </div>
+
+            {/* Work Schedule */}
+            <div className="bg-[#f8f9ff] p-4 rounded-xl">
+              <h3 className="font-bold text-[#0b1c30] mb-3 text-sm">Work Schedule</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <span className="text-[#807568] block text-xs mb-1">Opening Days</span>
+                  <p className="text-sm text-[#5f5e5e]">
+                    {(() => {
+                      try {
+                        if (!selectedBusiness.openingHours) return 'N/A';
+                        let days = selectedBusiness.openingHours;
+                        if (days.startsWith('[') || days.startsWith('"[')) {
+                          const clean = days.replace(/^"|"$/g, '').replace(/\\"/g, '"');
+                          const parsed = JSON.parse(clean);
+                          return Array.isArray(parsed) ? parsed.join(', ') : days;
+                        }
+                        return days;
+                      } catch { return selectedBusiness.openingHours || 'N/A'; }
+                    })()}
+                  </p>
                 </div>
+                <div>
+                  <span className="text-[#807568] block text-xs mb-1">Work Hours</span>
+                  <div className="text-sm space-y-1">
+                    {(() => {
+                      try {
+                        if (!selectedBusiness.workHours) return <p className="text-[#5f5e5e]">N/A</p>;
+                        let hoursStr = selectedBusiness.workHours;
+                        if (hoursStr.startsWith('"') && hoursStr.endsWith('"')) hoursStr = hoursStr.slice(1, -1).replace(/\\"/g, '"');
+                        const hours = JSON.parse(hoursStr);
+                        if (typeof hours === 'object' && hours !== null) {
+                          return Object.entries(hours).map(([day, time]: [string, any]) => (
+                            <div key={day} className="flex justify-between max-w-xs">
+                              <span className="font-medium text-[#0b1c30]">{day}:</span>
+                              <span className="text-[#5f5e5e]">{time.open} - {time.close}</span>
+                            </div>
+                          ));
+                        }
+                        return <p className="text-[#5f5e5e]">{String(selectedBusiness.workHours)}</p>;
+                      } catch { return <p className="text-[#5f5e5e]">{String(selectedBusiness.workHours || 'N/A')}</p>; }
+                    })()}
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="flex justify-end pt-4">
-              <Button type="button" onClick={() => setIsViewModalOpen(false)}>
-                Close
-              </Button>
+              <Button type="button" onClick={() => setIsViewModalOpen(false)}>Close</Button>
             </div>
           </div>
         )}

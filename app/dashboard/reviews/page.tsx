@@ -1,16 +1,19 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { apiClient } from '@/lib/api-client';
-import { DataTable, Column } from '@/components/ui/data-table';
-import { formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
+import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { RefreshCw, Star, Edit, Trash2 } from 'lucide-react';
-import { Modal } from '@/components/ui/modal';
+import { RefreshCw } from 'lucide-react';
+import {
+  Star, MessageSquare, TrendingUp, Building2, Search, Edit, Trash2,
+  ChevronLeft, ChevronRight,
+} from 'lucide-react';
 
 interface Review {
   id: string;
@@ -31,23 +34,24 @@ interface Review {
   service?: { name: string };
 }
 
-interface GroupedReviews {
-  businessId: string;
-  businessName: string;
-  businessEmail?: string;
-  businessPhone?: string;
-  reviews: Review[];
-  averageRating: number;
-}
-
 export default function ReviewsPage() {
+  const [search, setSearch] = useState('');
+  const [businessFilter, setBusinessFilter] = useState('');
+  const [ratingFilter, setRatingFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [expandedBusinesses, setExpandedBusinesses] = useState<Set<string>>(new Set());
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
-  
+
   const queryClient = useQueryClient();
-  const { register, handleSubmit, reset, setValue } = useForm();
+  const { register, handleSubmit, reset } = useForm();
+
+  useEffect(() => {
+    if (isEditModalOpen && selectedReview) {
+      reset({ ...selectedReview, rating: String(selectedReview.rating) });
+    }
+  }, [isEditModalOpen, selectedReview, reset]);
 
   const { data: reviews = [], isLoading, refetch } = useQuery({
     queryKey: ['reviews-admin'],
@@ -57,41 +61,77 @@ export default function ReviewsPage() {
     },
   });
 
-  // Group reviews by business
-  const groupedReviews: GroupedReviews[] = reviews.reduce((acc: GroupedReviews[], review: Review) => {
-    const existingBusiness = acc.find(g => g.businessId === review.businessId);
-    if (existingBusiness) {
-      existingBusiness.reviews.push(review);
-    } else {
-      acc.push({
-        businessId: review.businessId,
-        businessName: review.business?.name || review.businessName || 'Unknown Business',
-        businessEmail: review.business?.email || review.businessEmail,
-        businessPhone: review.business?.phone || review.businessPhone,
-        reviews: [review],
-        averageRating: 0, // Will calculate below
-      });
-    }
-    return acc;
-  }, []);
-
-  // Calculate average rating for each business
-  groupedReviews.forEach(group => {
-    const totalRating = group.reviews.reduce((sum, review) => sum + review.rating, 0);
-    group.averageRating = totalRating / group.reviews.length;
-  });
-
-  const toggleBusiness = (businessId: string) => {
-    setExpandedBusinesses(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(businessId)) {
-        newSet.delete(businessId);
-      } else {
-        newSet.add(businessId);
-      }
-      return newSet;
+  const businesses = useMemo(() => {
+    const map = new Map<string, string>();
+    reviews.forEach((r: Review) => {
+      const name = r.business?.name || r.businessName || 'Unknown';
+      map.set(r.businessId, name);
     });
-  };
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [reviews]);
+
+  const filtered = useMemo(() => {
+    let result = [...(reviews as Review[])];
+    if (search) {
+      const q = search.toLowerCase();
+      result = result.filter(
+        (r) =>
+          (r.client?.name || r.clientName || '').toLowerCase().includes(q) ||
+          (r.business?.name || r.businessName || '').toLowerCase().includes(q) ||
+          (r.service?.name || r.serviceName || '').toLowerCase().includes(q) ||
+          (r.comment || '').toLowerCase().includes(q)
+      );
+    }
+    if (businessFilter) result = result.filter((r) => r.businessId === businessFilter);
+    if (ratingFilter) result = result.filter((r) => r.rating === Number(ratingFilter));
+    return result;
+  }, [reviews, search, businessFilter, ratingFilter]);
+
+  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const paginated = filtered.slice((page - 1) * itemsPerPage, page * itemsPerPage);
+
+  useEffect(() => { setPage(1); }, [search, businessFilter, ratingFilter, itemsPerPage]);
+
+  const stats = useMemo(() => {
+    const all = reviews as Review[];
+    const avgRating = all.length > 0 ? all.reduce((sum: number, r: Review) => sum + r.rating, 0) / all.length : 0;
+    const fiveStar = all.filter((r: Review) => r.rating === 5).length;
+    const uniqueBusinesses = new Set(all.map((r: Review) => r.businessId)).size;
+    return { total: all.length, avgRating, fiveStar, uniqueBusinesses };
+  }, [reviews]);
+
+  const kpiCards = [
+    { title: 'Total Reviews', value: stats.total, icon: MessageSquare, color: '#795825', bg: '#B28B53' },
+    { title: 'Avg Rating', value: stats.avgRating.toFixed(1), icon: Star, color: '#f59e0b', bg: '#fffbeb' },
+    { title: '5-Star Reviews', value: stats.fiveStar, icon: TrendingUp, color: '#10b981', bg: '#ecfdf5' },
+    { title: 'Businesses', value: stats.uniqueBusinesses, icon: Building2, color: '#2563eb', bg: '#eff6ff' },
+  ];
+
+  // Rating distribution for sidebar
+  const ratingDistribution = useMemo(() => {
+    const dist = [0, 0, 0, 0, 0];
+    (reviews as Review[]).forEach((r: Review) => {
+      if (r.rating >= 1 && r.rating <= 5) dist[r.rating - 1]++;
+    });
+    return [5, 4, 3, 2, 1].map((star) => ({ star, count: dist[star - 1] }));
+  }, [reviews]);
+
+  // Top reviewed businesses for sidebar
+  const topBusinesses = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; avgRating: number; totalRating: number }>();
+    (reviews as Review[]).forEach((r: Review) => {
+      const name = r.business?.name || r.businessName || 'Unknown';
+      if (!map.has(r.businessId)) map.set(r.businessId, { name, count: 0, avgRating: 0, totalRating: 0 });
+      const entry = map.get(r.businessId)!;
+      entry.count++;
+      entry.totalRating += r.rating;
+      entry.avgRating = entry.totalRating / entry.count;
+    });
+    return Array.from(map.entries())
+      .map(([id, data]) => ({ id, ...data }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+  }, [reviews]);
 
   const handleRefresh = async () => {
     try {
@@ -127,27 +167,9 @@ export default function ReviewsPage() {
     },
   });
 
-  useEffect(() => {
-    if (isEditModalOpen && selectedReview) {
-      reset({
-        ...selectedReview,
-        rating: String(selectedReview.rating),
-      });
-    }
-  }, [isEditModalOpen, selectedReview, reset]);
-
   const handleEdit = (review: Review) => {
     setSelectedReview(review);
     setIsEditModalOpen(true);
-  };
-
-  const onUpdateSubmit = (data: any) => {
-    // Ensure rating is a number
-    const formattedData = {
-      ...data,
-      rating: parseInt(data.rating, 10),
-    };
-    updateMutation.mutate(formattedData);
   };
 
   const handleDelete = async (review: Review) => {
@@ -156,183 +178,303 @@ export default function ReviewsPage() {
     }
   };
 
-  const renderStars = (rating: number) => {
+  const onUpdateSubmit = (data: any) => {
+    const formattedData = { ...data, rating: parseInt(data.rating, 10) };
+    updateMutation.mutate(formattedData);
+  };
+
+  const renderStars = (rating: number, size: 'sm' | 'md' = 'md') => {
+    const s = size === 'sm' ? 'w-3 h-3' : 'w-4 h-4';
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-0.5">
         {Array.from({ length: 5 }).map((_, i) => (
-          <Star key={i} className={`w-4 h-4 ${i < rating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}`} />
+          <Star key={i} className={cn(s, i < rating ? 'fill-amber-400 text-amber-400' : 'text-gray-200')} />
         ))}
       </div>
     );
   };
 
-  const columns: Column<Review>[] = [
-    { key: 'client', label: 'Client', render: (r) => r.client?.name || 'N/A' },
-    { key: 'business', label: 'Business', render: (r) => r.business?.name || 'N/A' },
-    { key: 'service', label: 'Service', render: (r) => r.service?.name || 'General' },
-    {
-      key: 'rating',
-      label: 'Rating',
-      sortable: true,
-      render: (r) => (
-        <div className="flex items-center gap-1">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Star key={i} className={`w-4 h-4 ${i < r.rating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}`} />
-          ))}
-          <span className="ml-2 text-sm text-gray-600">({r.rating})</span>
-        </div>
-      ),
-    },
-    {
-      key: 'comment',
-      label: 'Comment',
-      render: (r) => r.comment ? (r.comment.slice(0, 50) + (r.comment.length > 50 ? '...' : '')) : 'No comment',
-    },
-    { key: 'timestamp', label: 'Date', sortable: true, render: (r) => formatDate(r.timestamp) },
-  ];
+  const pageNumbers = useMemo(() => {
+    const pages: (number | string)[] = [];
+    const maxVisible = 5;
+    if (totalPages <= maxVisible) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      const start = Math.max(2, page - 1);
+      const end = Math.min(totalPages - 1, page + 1);
+      if (start > 2) pages.push('...');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 1) pages.push('...');
+      pages.push(totalPages);
+    }
+    return pages;
+  }, [totalPages, page]);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Reviews Management</h1>
-          <p className="text-gray-600 mt-1">
-            Monitor all customer reviews - {reviews.length} reviews across {groupedReviews.length} businesses
+          <h1 className="text-2xl font-bold text-[#0b1c30]">Reviews</h1>
+          <p className="text-sm text-[#5f5e5e] mt-1">
+            Monitor all customer reviews — {stats.total} reviews across {stats.uniqueBusinesses} businesses
           </p>
         </div>
-        <Button 
-          variant="secondary" 
+        <button
           onClick={handleRefresh}
           disabled={isRefreshing || isLoading}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
         >
-          <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
           {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </Button>
+        </button>
       </div>
 
-      <div className="space-y-4">
-        {isLoading ? (
-          <div className="text-center py-8 text-gray-500">Loading...</div>
-        ) : groupedReviews.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">No reviews found</div>
-        ) : (
-          groupedReviews.map((group) => (
-            <div key={group.businessId} className="bg-white rounded-lg shadow overflow-hidden">
-              {/* Business Header */}
-              <div 
-                className="bg-purple-50 px-6 py-4 cursor-pointer hover:bg-purple-100 transition-colors flex items-center justify-between"
-                onClick={() => toggleBusiness(group.businessId)}
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-xl font-semibold text-gray-900">{group.businessName}</h3>
-                    <span className="px-3 py-1 text-sm font-medium bg-purple-200 text-purple-800 rounded-full">
-                      {group.reviews.length} review{group.reviews.length !== 1 ? 's' : ''}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {renderStars(Math.round(group.averageRating))}
-                      <span className="text-sm font-medium text-gray-700">
-                        {group.averageRating.toFixed(1)} avg
-                      </span>
-                    </div>
-                  </div>
-                  {(group.businessEmail || group.businessPhone) && (
-                    <div className="flex gap-4 mt-1 text-sm text-gray-600">
-                      {group.businessEmail && <span>📧 {group.businessEmail}</span>}
-                      {group.businessPhone && <span>📞 {group.businessPhone}</span>}
-                    </div>
-                  )}
-                </div>
-                <div className="text-gray-500">
-                  {expandedBusinesses.has(group.businessId) ? (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                    </svg>
-                  ) : (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  )}
-                </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {kpiCards.map((kpi) => (
+          <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: kpi.bg }}>
+                <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
               </div>
-
-              {/* Reviews Table */}
-              {expandedBusinesses.has(group.businessId) && (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rating</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Comment</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {group.reviews.map((review) => (
-                        <tr key={review.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div>
-                              <p className="text-sm font-medium text-gray-900">
-                                {review.client?.name || review.clientName || 'Anonymous'}
-                              </p>
-                              {(review.client?.email || review.clientEmail) && (
-                                <p className="text-xs text-gray-500">{review.client?.email || review.clientEmail}</p>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {review.service?.name || review.serviceName || 'General'}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              {renderStars(review.rating)}
-                              <span className="text-sm font-medium text-gray-700">({review.rating})</span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <p className="text-sm text-gray-900 max-w-md">
-                              {review.comment || <span className="text-gray-400 italic">No comment</span>}
-                            </p>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(review.timestamp)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <div className="flex justify-end gap-2">
-                              <button
-                                onClick={() => handleEdit(review)}
-                                className="text-blue-600 hover:text-blue-900"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(review)}
-                                className="text-red-600 hover:text-red-900"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
-          ))
-        )}
+            <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Main Grid: Table + Sidebar */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Table */}
+        <div className="col-span-12 lg:col-span-9 bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+          {/* Filter Bar */}
+          <div className="px-6 py-4 border-b border-[#d2c4b5]/10 flex flex-col md:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
+              <input
+                type="text"
+                placeholder="Search by client, business, service, comment..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53]"
+              />
+            </div>
+            <select
+              value={businessFilter}
+              onChange={(e) => setBusinessFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[200px]"
+            >
+              <option value="">All Businesses</option>
+              {businesses.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <select
+              value={ratingFilter}
+              onChange={(e) => setRatingFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[140px]"
+            >
+              <option value="">All Ratings</option>
+              {[5, 4, 3, 2, 1].map((r) => (
+                <option key={r} value={r}>{r} Star{r !== 1 ? 's' : ''}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Table Content */}
+          {isLoading ? (
+            <div className="p-8 text-center text-[#807568]">Loading reviews...</div>
+          ) : paginated.length === 0 ? (
+            <div className="p-8 text-center text-[#807568]">No reviews found</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-[#f8f9ff]">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Client</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Business</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Service</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Rating</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Comment</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Date</th>
+                    <th className="px-6 py-3 text-right text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d2c4b5]/10">
+                  {paginated.map((review: Review) => (
+                    <tr key={review.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                      <td className="px-6 py-4">
+                        <div>
+                          <p className="text-sm font-semibold text-[#0b1c30]">{review.client?.name || review.clientName || 'Anonymous'}</p>
+                          <p className="text-xs text-[#807568]">{review.client?.email || review.clientEmail || ''}</p>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-[#0b1c30]">{review.business?.name || review.businessName || '—'}</td>
+                      <td className="px-6 py-4 text-sm text-[#5f5e5e]">{review.service?.name || review.serviceName || 'General'}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          {renderStars(review.rating, 'sm')}
+                          <span className="text-xs font-semibold text-[#0b1c30]">{review.rating}</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <p className="text-sm text-[#5f5e5e] max-w-[220px] truncate">
+                          {review.comment || <span className="italic text-[#807568]">No comment</span>}
+                        </p>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-[#807568]">{formatDate(review.timestamp)}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button onClick={() => handleEdit(review)} className="p-1.5 rounded-lg hover:bg-[#B28B53]/10 text-[#795825]" title="Edit">
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => handleDelete(review)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Delete">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {!isLoading && filtered.length > 0 && (
+            <div className="px-6 py-4 border-t border-[#d2c4b5]/10 flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-[#807568]">Show</span>
+                <select
+                  value={itemsPerPage}
+                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                  className="px-2 py-1 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded text-sm"
+                >
+                  {[10, 25, 50].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <span className="text-sm text-[#807568]">of {filtered.length} reviews</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4 text-[#795825]" />
+                </button>
+                {pageNumbers.map((p, i) =>
+                  typeof p === 'number' ? (
+                    <button
+                      key={i}
+                      onClick={() => setPage(p)}
+                      className={cn(
+                        'w-8 h-8 rounded-lg text-sm font-medium transition-colors',
+                        page === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10'
+                      )}
+                    >
+                      {p}
+                    </button>
+                  ) : (
+                    <span key={i} className="w-8 h-8 flex items-center justify-center text-[#807568]">...</span>
+                  )
+                )}
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronRight className="w-4 h-4 text-[#795825]" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Sidebar */}
+        <div className="col-span-12 lg:col-span-3 space-y-6">
+          {/* Rating Distribution */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Rating Distribution</h3>
+            <div className="space-y-3">
+              {ratingDistribution.map((item) => (
+                <div key={item.star} className="flex items-center gap-3">
+                  <div className="flex items-center gap-1 w-14">
+                    <span className="text-xs font-semibold text-[#0b1c30]">{item.star}</span>
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                  </div>
+                  <div className="flex-1 h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-amber-400 rounded-full transition-all"
+                      style={{ width: `${stats.total ? (item.count / stats.total) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <span className="text-xs font-medium text-[#5f5e5e] w-8 text-right">{item.count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Top Reviewed Businesses */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Top Reviewed Businesses</h3>
+            <div className="space-y-3">
+              {topBusinesses.map((b) => (
+                <button
+                  key={b.id}
+                  onClick={() => setBusinessFilter(businessFilter === b.id ? '' : b.id)}
+                  className={cn(
+                    'w-full text-left px-3 py-2.5 rounded-lg transition-colors',
+                    businessFilter === b.id ? 'bg-[#B28B53]/10 border border-[#B28B53]/20' : 'hover:bg-[#f8f9ff]'
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium text-[#0b1c30] truncate">{b.name}</span>
+                    <span className="text-xs font-semibold text-[#795825]">{b.count}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {renderStars(Math.round(b.avgRating), 'sm')}
+                    <span className="text-xs text-[#807568]">{b.avgRating.toFixed(1)}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Recent Reviews */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Recent Reviews</h3>
+            <div className="space-y-3">
+              {[...(reviews as Review[])]
+                .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+                .slice(0, 5)
+                .map((review) => (
+                  <div key={review.id} className="px-3 py-2.5 rounded-lg hover:bg-[#f8f9ff] transition-colors">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-sm font-medium text-[#0b1c30] truncate">
+                        {review.client?.name || review.clientName || 'Anonymous'}
+                      </span>
+                      {renderStars(review.rating, 'sm')}
+                    </div>
+                    <p className="text-xs text-[#5f5e5e] truncate">
+                      {review.comment || 'No comment'}
+                    </p>
+                    <p className="text-[10px] text-[#807568] mt-1">
+                      {review.business?.name || review.businessName || ''} · {formatDate(review.timestamp)}
+                    </p>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Edit Modal */}
-      <Modal 
-        isOpen={isEditModalOpen} 
-        onClose={() => setIsEditModalOpen(false)}
-        title="Edit Review"
-      >
+      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Review">
         <form key={selectedReview?.id} onSubmit={handleSubmit(onUpdateSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
             <Select
@@ -353,7 +495,7 @@ export default function ReviewsPage() {
               <label className="text-sm font-medium">Comment</label>
               <textarea
                 {...register('comment')}
-                className="w-full min-h-[100px] px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
+                className="w-full min-h-[100px] px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[#B28B53] text-sm"
                 placeholder="Review comment..."
               />
             </div>

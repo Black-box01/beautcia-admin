@@ -1,0 +1,11 @@
+Retrieving project…
+Deploying black-box-tech-s-projects/beautcia-admin
+Uploading [--------------------] (0.0B/17KB)
+Uploading [======--------------] (5.3KB/17KB)
+Uploading [============--------] (10.3KB/17KB)
+Uploading [===================-] (16.4KB/17KB)
+Uploading [====================] (17.0KB/17KB)
+Inspect     https://vercel.com/black-box-tech-s-projects/beautcia-admin/GY2Wj21bTCYABSJJDJssao3TKZvP
+Preview     https://beautcia-admin-bttyxqb34-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-bttyxqb34-black-box-tech-s-projects.vercel.appBuilding…
+Error: request to https://api.vercel.com/v13/deployments/dpl_GY2Wj21bTCYABSJJDJssao3TKZvP?teamId=team_3esF9pi4UOF0S7yPBDTMVKOY failed, reason: connect ETIMEDOUT 76.76.21.112:443

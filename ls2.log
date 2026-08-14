@@ -1,0 +1,12 @@
+Retrieving project…
+Fetching deployments in black-box-tech-s-projects
+> Deployments for black-box-tech-s-projects/beautcia-admin [455ms]
+
+  Age     Project                                      Deployment                                                                Status      Environment     Duration     Username         
+  1h      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-6yjp6mt4v-black-box-tech-s-projects.vercel.app     UNKNOWN     Production      ?            onyevid-1096     
+  2h      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-bttyxqb34-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+  2h      black-box-tech-s-projects/beautcia-admin     https://beautcia-admin-cqmgf7hq1-black-box-tech-s-projects.vercel.app     UNKNOWN     Preview         ?            onyevid-1096     
+
+https://beautcia-admin-6yjp6mt4v-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-bttyxqb34-black-box-tech-s-projects.vercel.app
+https://beautcia-admin-cqmgf7hq1-black-box-tech-s-projects.vercel.app

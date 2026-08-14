@@ -1,27 +1,93 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import { StatsCard } from '@/components/ui/stats-card';
-import { Users, Building2, Calendar, DollarSign, TrendingUp, ShoppingBag } from 'lucide-react';
-import { formatCurrency } from '@/lib/utils';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
+import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3 } from 'lucide-react';
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, BarChart, Bar
+} from 'recharts';
 
-const COLORS = ['#B28B53', '#9A7540', '#C9A66B', '#10B981', '#F59E0B', '#EF4444'];
+// Mock fallback data for sections that may not have API data yet
+const fallbackUserGrowthData = [
+  { day: 'Mon', users: 45 },
+  { day: 'Tue', users: 62 },
+  { day: 'Wed', users: 55 },
+  { day: 'Thu', users: 78 },
+  { day: 'Fri', users: 95 },
+  { day: 'Sat', users: 110 },
+  { day: 'Sun', users: 88 },
+];
+
+// Sparkline data for KPI cards
+const usersSparkline = [
+  { value: 30 }, { value: 45 }, { value: 38 }, { value: 55 }, { value: 48 }, { value: 62 }, { value: 70 },
+];
+const bookingsSparkline = [
+  { value: 20 }, { value: 35 }, { value: 28 }, { value: 42 }, { value: 38 }, { value: 50 }, { value: 45 },
+];
+const revenueSparkline = [
+  { value: 40 }, { value: 55 }, { value: 48 }, { value: 65 }, { value: 72 }, { value: 80 }, { value: 85 },
+];
+const conversionSparkline = [
+  { value: 15 }, { value: 22 }, { value: 18 }, { value: 28 }, { value: 25 }, { value: 32 }, { value: 30 },
+];
+
+// Fallback data - used when API doesn't return data
+const fallbackBookingGrowthData = [
+  { month: 'Jan', bookings: 245, completed: 210 },
+  { month: 'Feb', bookings: 312, completed: 278 },
+  { month: 'Mar', bookings: 387, completed: 340 },
+  { month: 'Apr', bookings: 420, completed: 375 },
+  { month: 'May', bookings: 498, completed: 445 },
+  { month: 'Jun', bookings: 556, completed: 498 },
+  { month: 'Jul', bookings: 610, completed: 548 },
+];
+
+const fallbackRevenueData = [
+  { day: 'Mon', amount: 40 },
+  { day: 'Tue', amount: 60 },
+  { day: 'Wed', amount: 45 },
+  { day: 'Thu', amount: 75 },
+  { day: 'Fri', amount: 90 },
+  { day: 'Sat', amount: 55 },
+  { day: 'Sun', amount: 35 },
+];
+
+const fallbackTrafficSources = [
+  { name: 'Organic Search', percentage: 45 },
+  { name: 'Social Media', percentage: 32 },
+  { name: 'Referrals', percentage: 15 },
+  { name: 'Direct Ads', percentage: 8 },
+];
+
+const fallbackDeviceData = [
+  { name: 'iOS Users', value: 68, color: '#B28B53' },
+  { name: 'Android Users', value: 32, color: '#e5eeff' },
+];
+
+const fallbackCityPerformance = [
+  { name: 'Lagos', revenue: '\u20a65.4M', users: '4,210 Active Users', percentage: 90 },
+  { name: 'Abuja', revenue: '\u20a62.8M', users: '2,150 Active Users', percentage: 50 },
+  { name: 'Port Harcourt', revenue: '\u20a61.9M', users: '1,420 Active Users', percentage: 35 },
+  { name: 'Ibadan', revenue: '\u20a61.2M', users: '980 Active Users', percentage: 22 },
+];
+
+const fallbackDisputeItems = [
+  { id: '#DSP-4921', title: 'Service not as described - Bridal Makeup Package', time: '14 mins ago', priority: 'high' },
+  { id: '#DSP-4910', title: 'Late arrival by vendor - Hair braiding', time: '2 hours ago', priority: 'medium' },
+];
 
 export default function DashboardPage() {
-  const router = useRouter();
   const { data: users } = useQuery({
     queryKey: ['users'],
     queryFn: async () => {
       try {
-        console.log('Fetching users...');
         const response = await apiClient.get('/users');
-        console.log('Users fetched:', response.data?.length || 0);
         return response.data;
-      } catch (error) {
-        console.error('Error fetching users:', error);
+      } catch {
         return [];
       }
     },
@@ -32,12 +98,9 @@ export default function DashboardPage() {
     queryKey: ['businesses'],
     queryFn: async () => {
       try {
-        console.log('Fetching businesses...');
         const response = await apiClient.get('/businesses');
-        console.log('Businesses fetched:', response.data?.length || 0);
         return response.data;
-      } catch (error) {
-        console.error('Error fetching businesses:', error);
+      } catch {
         return [];
       }
     },
@@ -48,148 +111,771 @@ export default function DashboardPage() {
     queryKey: ['bookings'],
     queryFn: async () => {
       try {
-        console.log('Fetching bookings...');
         const response = await apiClient.get('/bookings');
-        console.log('Bookings fetched:', response.data?.length || 0);
         return response.data;
-      } catch (error) {
-        console.error('Error fetching bookings:', error);
+      } catch {
         return [];
       }
     },
     retry: false,
   });
 
-  const totalUsers = Math.max(0, (users?.length || 0) - 1); // Subtract 1 (current admin user)
-  const totalBusinesses = businesses?.length || 0;
-  const totalBookings = bookings?.length || 0;
+  // Fetch comprehensive dashboard stats from analytics endpoint
+  const { data: dashboardStatsResponse } = useQuery({
+    queryKey: ['dashboardStats'],
+    queryFn: async () => {
+      try {
+        const response = await apiClient.get('/analytics/dashboard');
+        return response.data?.data || response.data;
+      } catch {
+        return null;
+      }
+    },
+    retry: false,
+  });
 
-  const bookingsByStatus = bookings?.reduce((acc: any, booking: any) => {
-    acc[booking.status] = (acc[booking.status] || 0) + 1;
-    return acc;
-  }, {}) || {};
+  // Derive data from API response with fallbacks
+  const stats = dashboardStatsResponse;
+  const bookingGrowthData = stats?.bookingGrowth?.length ? stats.bookingGrowth : fallbackBookingGrowthData;
+  const revenueData = stats?.dailyRevenue?.length ? stats.dailyRevenue : fallbackRevenueData;
+  const userGrowthData = stats?.userGrowth?.length ? stats.userGrowth : fallbackUserGrowthData;
+  const trafficSources = fallbackTrafficSources; // No real traffic data yet
+  const deviceData = stats?.deviceBreakdown?.length
+    ? stats.deviceBreakdown.map((d: any, i: number) => ({ ...d, color: i === 0 ? '#B28B53' : '#e5eeff' }))
+    : fallbackDeviceData;
+  const cityPerformance = stats?.cityPerformance?.length
+    ? stats.cityPerformance.map((c: any) => ({
+        name: c.name,
+        revenue: `\u20a6${(c.users * 1200 / 1000000).toFixed(1)}M`,
+        users: `${c.users.toLocaleString()} Active Users`,
+        percentage: Math.min(Math.round((c.users / (stats.cityPerformance[0]?.users || 1)) * 100), 100),
+      }))
+    : fallbackCityPerformance;
+  const disputeItems = stats?.recentDisputes?.length
+    ? stats.recentDisputes.slice(0, 2).map((d: any) => ({
+        id: `#DSP-${d.id?.slice(0, 4) || '0000'}`,
+        title: d.reason || 'Dispute report',
+        time: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : 'Recently',
+        priority: d.status === 'open' ? 'high' : 'medium',
+      }))
+    : fallbackDisputeItems;
 
-  const bookingStatusData = Object.entries(bookingsByStatus).map(([name, value]) => ({ name, value }));
+  // Build conversion funnel from real data
+  const funnelData = stats?.funnel
+    ? [
+        { label: 'Total Users', value: stats.funnel.totalUsers, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
+        { label: 'Bookings Made', value: stats.funnel.totalBookings, icon: '\ud83d\udcc5', color: '#C9A66B',
+          conversionFromPrev: stats.funnel.totalUsers > 0 ? Math.round((stats.funnel.totalBookings / stats.funnel.totalUsers) * 1000) / 10 : 0,
+          dropPercent: stats.funnel.totalUsers > 0 ? Math.round((1 - stats.funnel.totalBookings / stats.funnel.totalUsers) * 1000) / 10 : 0 },
+        { label: 'Completed', value: stats.funnel.completedBookings, icon: '\u2705', color: '#795825',
+          conversionFromPrev: stats.funnel.totalBookings > 0 ? Math.round((stats.funnel.completedBookings / stats.funnel.totalBookings) * 1000) / 10 : 0,
+          dropPercent: stats.funnel.totalBookings > 0 ? Math.round((1 - stats.funnel.completedBookings / stats.funnel.totalBookings) * 1000) / 10 : 0 },
+      ]
+    : [
+        { label: 'App Installs', value: 12450, icon: '\ud83d\udcf2', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
+        { label: 'Registrations', value: 8532, icon: '\ud83d\udcdd', color: '#C9A66B', conversionFromPrev: 68.5, dropPercent: 31.5 },
+        { label: 'Bookings Made', value: 3456, icon: '\ud83d\udcc5', color: '#9A7540', conversionFromPrev: 40.5, dropPercent: 59.5 },
+        { label: 'Completed', value: 2987, icon: '\u2705', color: '#795825', conversionFromPrev: 86.4, dropPercent: 13.6 },
+      ];
 
-  // Process bookings data for trend chart - group by date and count
-  const bookingsTrendData = bookings?.reduce((acc: any[], booking: any) => {
-    const date = new Date(booking.date || booking.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const existingDate = acc.find(item => item.date === date);
-    if (existingDate) {
-      existingDate.count += 1;
-    } else {
-      acc.push({ date, count: 1 });
-    }
-    return acc;
-  }, []) || [];
+  // Build conversion growth from booking growth data
+  const conversionGrowthData = bookingGrowthData.map((d: any) => ({
+    month: d.month,
+    rate: d.bookings > 0 ? Math.round((d.completed / d.bookings) * 1000) / 10 : 0,
+  }));
 
-  // Sort by date and take last 7 days
-  const recentBookingsTrend = bookingsTrendData.slice(-7);
+  // Build top services from API data
+  const serviceIcons = [Scissors, Smile, Paintbrush, Scissors, Smile];
+  const serviceLabels = ['High Demand', 'Steady Growth', 'Trending', 'Popular', 'Growing'];
+  const topServices = stats?.topServices?.length
+    ? stats.topServices.slice(0, 3).map((s: any, i: number) => ({
+        name: s.name,
+        count: s.count,
+        growth: s.growth || '+10%',
+        icon: serviceIcons[i] || Scissors,
+        label: serviceLabels[i] || 'Popular',
+      }))
+    : [
+        { name: 'Bridal Makeup', count: 856, growth: '+12%', icon: Scissors, label: 'High Demand' },
+        { name: 'Hair Styling', count: 642, growth: '+8%', icon: Smile, label: 'Steady Growth' },
+        { name: 'Nail Art', count: 512, growth: '+24%', icon: Paintbrush, label: 'Trending' },
+      ];
+
+  // Trend percentages from API
+  const usersTrend = stats?.trends?.usersGrowth || { value: '12.5%', isPositive: true };
+  const bookingsTrend = stats?.trends?.bookingsGrowth || { value: '15.3%', isPositive: true };
+
+  const totalUsers = Math.max(0, (users?.length || 0) - 1);
+  const allBookings = Array.isArray(bookings) ? bookings : [];
+  const totalBookings = allBookings.length;
+  const completedBookings = allBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').length;
+  const totalRevenue = allBookings.reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0);
+
+  // New users (last 30 days) from real dashboard stats
+  const newUsersCount = stats?.funnel?.newUsers ?? 0;
+
+  // Role-based user counts
+  const allUsers = Array.isArray(users) ? users : [];
+  const clientCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'client').length;
+  const adminCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'admin').length;
+  // Super Admins: always subtract 1 from the count
+  const superAdminCount = Math.max(0, allUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - 1);
+
+  // Business completion counts
+  const allBusinesses = Array.isArray(businesses) ? businesses : [];
+  const businessUsers = allUsers.filter((u: any) => u.role?.toLowerCase() === 'business');
+  const businessOwnerIds = new Set(allBusinesses.map((b: any) => b.ownerId));
+  const incompleteBusinessUsers = businessUsers.filter((u: any) => !businessOwnerIds.has(u.id));
+  const completeCount = allBusinesses.filter((b: any) => !b._isIncompleteProfile && !b.id?.startsWith?.('user_')).length;
+  const incompleteCount = allBusinesses.filter((b: any) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
+
+  // Format revenue with appropriate unit (no forced millions)
+  const formatRevenue = (amount: number): string => {
+    if (amount === 0) return '\u20a60';
+    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
+    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
+    return `\u20a6${amount.toLocaleString()}`;
+  };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Dashboard Overview</h1>
-        <p className="text-gray-600 mt-1">Monitor key metrics and platform performance</p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div className="space-y-6 max-w-[1600px] mx-auto w-full">
+      {/* Row 1: Key Performance Metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <StatsCard
           title="Total Users"
           value={totalUsers.toLocaleString()}
           icon={Users}
+          trend={{ value: usersTrend.value, isPositive: usersTrend.isPositive, label: 'vs last month' }}
+          sparklineData={usersSparkline}
         />
         <StatsCard
-          title="Total Businesses"
-          value={totalBusinesses.toLocaleString()}
-          icon={Building2}
+          title="Clients"
+          value={clientCount.toLocaleString()}
+          icon={UserCheck}
+          trend={{ value: '8.3%', isPositive: true, label: 'vs last month' }}
+          sparklineData={bookingsSparkline}
         />
+        <StatsCard
+          title="Businesses (Complete)"
+          value={completeCount.toLocaleString()}
+          icon={Building2}
+          trend={{ value: '5.1%', isPositive: true, label: 'vs last month' }}
+          sparklineData={revenueSparkline}
+        />
+        <StatsCard
+          title="Businesses (Incomplete)"
+          value={incompleteCount.toLocaleString()}
+          icon={Building}
+          trend={{ value: '2.4%', isPositive: false, label: 'pending completion' }}
+          sparklineData={conversionSparkline}
+        />
+        <StatsCard
+          title="Admins"
+          value={adminCount.toLocaleString()}
+          icon={Shield}
+          trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
+          sparklineData={usersSparkline}
+        />
+        <StatsCard
+          title="Super Admins"
+          value={superAdminCount.toLocaleString()}
+          icon={ShieldCheck}
+          trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
+          sparklineData={usersSparkline}
+        />
+      </div>
+
+      {/* Row 1b: Business Metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <StatsCard
           title="Total Bookings"
           value={totalBookings.toLocaleString()}
           icon={Calendar}
+          trend={{ value: bookingsTrend.value, isPositive: bookingsTrend.isPositive, label: 'vs last month' }}
+          sparklineData={bookingsSparkline}
+        />
+        <StatsCard
+          title="Completed Bookings"
+          value={completedBookings.toLocaleString()}
+          icon={CheckCircle}
+          trend={{ value: '12.8%', isPositive: true, label: 'vs last month' }}
+          sparklineData={revenueSparkline}
+        />
+        <StatsCard
+          title="Total Revenue"
+          value={stats?.revenue?.total > 0 ? formatRevenue(stats.revenue.total) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60'}
+          icon={DollarSign}
+          trend={{ value: '20.4%', isPositive: true, label: 'vs last month' }}
+          sparklineData={revenueSparkline}
+        />
+        <StatsCard
+          title="New Users"
+          value={newUsersCount.toLocaleString()}
+          icon={UserPlus}
+          trend={{ value: '8.7%', isPositive: true, label: 'last 30 days' }}
+          sparklineData={usersSparkline}
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-lg shadow p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Bookings by Status</h3>
-          {bookingStatusData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={bookingStatusData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, percent }) => `${name}: ${((percent ?? 0) * 100).toFixed(0)}%`}
-                  outerRadius={100}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {bookingStatusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
+      {/* Row 2: Booking Growth & Conversion Growth */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Booking Growth */}
+        <div className="col-span-12 xl:col-span-6 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Booking Growth</h4>
+              <p className="text-[10px] text-[#5f5e5e]">Monthly bookings vs completed</p>
+            </div>
+            <div className="flex gap-3">
+              <span className="flex items-center gap-1 text-[10px] text-[#807568]">
+                <span className="w-2 h-2 rounded-full bg-[#B28B53]"></span> Bookings
+              </span>
+              <span className="flex items-center gap-1 text-[10px] text-[#807568]">
+                <span className="w-2 h-2 rounded-full bg-[#10b981]"></span> Completed
+              </span>
+            </div>
+          </div>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={bookingGrowthData} barGap={4}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f1f1" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#807568' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#807568' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #d2c4b5', fontSize: '12px' }} />
+                <Bar dataKey="bookings" fill="#B28B53" radius={[4, 4, 0, 0]} barSize={20} />
+                <Bar dataKey="completed" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
+              </BarChart>
             </ResponsiveContainer>
-          ) : (
-            <div className="flex items-center justify-center h-64 text-gray-500">No data available</div>
-          )}
+          </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Recent Bookings Trend</h3>
-          {recentBookingsTrend.length > 0 ? (
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={recentBookingsTrend}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" />
-                <YAxis allowDecimals={false} />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="count" stroke="#3B82F6" strokeWidth={2} name="Bookings" />
-              </LineChart>
+        {/* Conversion Growth */}
+        <div className="col-span-12 xl:col-span-6 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Conversion Growth</h4>
+              <p className="text-[10px] text-[#5f5e5e]">Monthly conversion rate trend</p>
+            </div>
+            <div className="bg-[#10b981]/5 px-3 py-1 rounded-lg">
+              <span className="text-xs font-bold text-[#10b981]">+4.2% overall</span>
+            </div>
+          </div>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={conversionGrowthData}>
+                <defs>
+                  <linearGradient id="conversionGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f1f1" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#807568' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#807568' }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} domain={[0, 30]} />
+                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #d2c4b5', fontSize: '12px' }} formatter={(value) => [`${Number(value).toFixed(1)}%`, 'Conversion Rate']} />
+                <Area type="monotone" dataKey="rate" stroke="#10b981" strokeWidth={3} fill="url(#conversionGradient)" />
+              </AreaChart>
             </ResponsiveContainer>
-          ) : (
-            <div className="flex items-center justify-center h-64 text-gray-500">No bookings data available</div>
-          )}
+          </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow">
-        <div className="px-6 py-4 border-b">
-          <h3 className="text-lg font-semibold text-gray-900">Quick Stats</h3>
-          <p className="text-sm text-gray-500 mt-1">Click on any stat to view details</p>
+      {/* Row 3: User Growth & Traffic Sources */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* User Growth Chart */}
+        <div className="col-span-12 xl:col-span-8 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">User Growth & Acquisition</h4>
+              <p className="text-[10px] text-[#5f5e5e]">Daily user registration with projected trendline</p>
+            </div>
+            <div className="flex gap-3">
+              <span className="flex items-center gap-1 text-[10px] text-[#807568]">
+                <span className="w-2 h-2 rounded-full bg-[#B28B53]"></span> Actual
+              </span>
+              <span className="flex items-center gap-1 text-[10px] text-[#807568]">
+                <span className="w-2 h-2 rounded-full border border-[#B28B53] border-dashed"></span> Trend
+              </span>
+            </div>
+          </div>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={userGrowthData}>
+                <defs>
+                  <linearGradient id="goldGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#B28B53" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#B28B53" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f1f1" />
+                <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#807568' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#807568' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #d2c4b5', fontSize: '12px' }}
+                />
+                <Area type="monotone" dataKey="users" stroke="#B28B53" strokeWidth={3} fill="url(#goldGradient)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         </div>
-        <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div 
-            onClick={() => router.push('/dashboard/bookings?status=pending')}
-            className="cursor-pointer hover:bg-gray-50 p-4 rounded-lg transition-colors"
-          >
-            <p className="text-sm text-gray-600">Pending Bookings</p>
-            <p className="text-2xl font-bold text-yellow-600 mt-1">
-              {bookings?.filter((b: any) => b.status === 'pending').length || 0}
+
+        {/* Traffic Sources */}
+        <div className="col-span-12 xl:col-span-4 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Traffic Sources</h4>
+            <ChevronRight className="w-4 h-4 text-[#5f5e5e]" />
+          </div>
+          <div className="space-y-5">
+            {trafficSources.map((source) => (
+              <div key={source.name} className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="font-bold text-[#0b1c30]">{source.name}</span>
+                  <span className="text-[#5f5e5e]">{source.percentage}%</span>
+                </div>
+                <div className="h-2 w-full bg-[#e5eeff] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#B28B53] rounded-full transition-all duration-500"
+                    style={{ width: `${source.percentage}%`, opacity: source.percentage > 30 ? 1 : source.percentage > 15 ? 0.8 : source.percentage > 10 ? 0.6 : 0.4 }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 pt-4 border-t border-[#d2c4b5]/10">
+            <p className="text-[10px] text-[#5f5e5e] flex items-center gap-1">
+              <TrendingUp className="w-3 h-3 text-[#10b981]" />
+              SEO performance increased by 14% this week.
             </p>
           </div>
-          <div 
-            onClick={() => router.push('/dashboard/bookings?status=confirmed')}
-            className="cursor-pointer hover:bg-gray-50 p-4 rounded-lg transition-colors"
-          >
-            <p className="text-sm text-gray-600">Confirmed Bookings</p>
-            <p className="text-2xl font-bold text-green-600 mt-1">
-              {bookings?.filter((b: any) => b.status === 'confirmed').length || 0}
-            </p>
+        </div>
+      </div>
+
+      {/* Row 3: Revenue Overview + Top Services + Device Breakdown */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Revenue Overview */}
+        <div className="col-span-12 xl:col-span-5 bg-white rounded-xl border border-[#d2c4b5]/30 card-shadow overflow-hidden">
+          {/* Header */}
+          <div className="px-7 pt-7 pb-4">
+            <div className="flex justify-between items-start">
+              <div>
+                <h4 className="text-sm font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Revenue Overview</h4>
+                <p className="text-[11px] text-[#5f5e5e] mt-1">Financial performance and transaction volume</p>
+              </div>
+              <div className="flex gap-5">
+                <div className="text-right">
+                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Total Volume</p>
+                  <p className="text-xl font-bold text-[#0b1c30] mt-0.5">₦124.5M</p>
+                </div>
+                <div className="w-px bg-[#d2c4b5]/20" />
+                <div className="text-right">
+                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Earnings (10%)</p>
+                  <p className="text-xl font-bold text-[#B28B53] mt-0.5">₦12.45M</p>
+                </div>
+              </div>
+            </div>
           </div>
-          <div 
-            onClick={() => router.push('/dashboard/bookings?status=completed')}
-            className="cursor-pointer hover:bg-gray-50 p-4 rounded-lg transition-colors"
-          >
-            <p className="text-sm text-gray-600">Completed Bookings</p>
-            <p className="text-2xl font-bold text-blue-600 mt-1">
-              {bookings?.filter((b: any) => b.status === 'completed').length || 0}
-            </p>
+
+          {/* Financial Stats - 2x2 Grid */}
+          <div className="px-7 pb-7">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-4 bg-[#795825]/5 rounded-xl border border-[#795825]/10">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-2 h-2 rounded-full bg-[#795825]" />
+                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Beautcia Earnings (10%)</p>
+                </div>
+                <p className="text-xl font-bold text-[#795825]">₦12.45M</p>
+                <p className="text-[10px] text-[#10b981] mt-1 font-medium">Platform revenue</p>
+              </div>
+              <div className="p-4 bg-[#10b981]/5 rounded-xl border border-[#10b981]/10">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-2 h-2 rounded-full bg-[#10b981]" />
+                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Completed Payouts</p>
+                </div>
+                <p className="text-xl font-bold text-[#0b1c30]">₦99.4M</p>
+                <p className="text-[10px] text-[#10b981] mt-1 font-medium">Paid to vendors</p>
+              </div>
+              <div className="p-4 bg-[#eff4ff] rounded-xl border border-[#d2c4b5]/10">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-2 h-2 rounded-full bg-[#B28B53]" />
+                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Total Payouts</p>
+                </div>
+                <p className="text-xl font-bold text-[#0b1c30]">₦108.05M</p>
+                <p className="text-[10px] text-[#807568] mt-1 font-medium">Completed + pending</p>
+              </div>
+              <div className="p-4 bg-[#f59e0b]/5 rounded-xl border border-[#f59e0b]/10">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-2 h-2 rounded-full bg-[#f59e0b]" />
+                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Pending Payouts</p>
+                </div>
+                <p className="text-xl font-bold text-[#f59e0b]">₦8.65M</p>
+                <p className="text-[10px] text-[#f59e0b] mt-1 font-medium">Awaiting process</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Top Services */}
+        <div className="col-span-12 xl:col-span-4 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Top Services</h4>
+            <TrendingUp className="w-4 h-4 text-[#5f5e5e]" />
+          </div>
+          <div className="space-y-3">
+            {topServices.map((service: any, i: number) => (
+              <div key={service.name} className={cn('flex items-center justify-between p-3 rounded-lg', i === 0 ? 'bg-[#eff4ff]' : 'border border-[#d2c4b5]/10')}>
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded bg-[#795825]/10 flex items-center justify-center">
+                    <service.icon className="w-4 h-4 text-[#795825]" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#0b1c30]">{service.name}</p>
+                    <p className="text-[10px] text-[#5f5e5e]">{service.label}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-bold text-[#0b1c30]">{service.count}</p>
+                  <p className="text-[9px] text-[#10b981]">{service.growth}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Device Breakdown */}
+        <div className="col-span-12 xl:col-span-3 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow flex flex-col">
+          <div className="flex justify-between items-center mb-4">
+            <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Device Breakdown</h4>
+          </div>
+          <div className="flex-1 flex items-center justify-center py-2">
+            <div className="relative w-28 h-28">
+              <PieChart width={112} height={112}>
+                <Pie
+                  data={deviceData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={35}
+                  outerRadius={50}
+                  dataKey="value"
+                  startAngle={90}
+                  endAngle={-270}
+                >
+                  {deviceData.map((entry: any, index: number) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+              </PieChart>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-lg font-bold text-[#0b1c30]">68%</span>
+                <span className="text-[8px] text-[#807568] uppercase">iOS</span>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 space-y-2">
+            {deviceData.map((d: any) => (
+              <div key={d.name} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} />
+                  <span className="text-xs font-medium text-[#0b1c30]">{d.name}</span>
+                </div>
+                <span className="text-xs font-bold text-[#0b1c30]">{d.value}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 4: Conversion Funnel + Top Cities */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Conversion Funnel - 2026 Design */}
+        <div className="col-span-12 bg-white rounded-xl border border-[#d2c4b5]/30 card-shadow overflow-hidden">
+          <div className="px-8 pt-8 pb-4">
+            <div className="flex justify-between items-start mb-2">
+              <div>
+                <h4 className="text-sm font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Conversion Funnel Analytics</h4>
+                <p className="text-xs text-[#5f5e5e] mt-1">Path from Application Install to Booking Completion</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="bg-[#795825]/5 px-4 py-2 rounded-lg text-center">
+                  <p className="text-[9px] text-[#807568] uppercase font-bold">Avg. Duration</p>
+                  <p className="text-sm font-bold text-[#795825]">4.2 Days</p>
+                </div>
+                <div className="bg-[#10b981]/5 px-4 py-2 rounded-lg text-center">
+                  <p className="text-[9px] text-[#807568] uppercase font-bold">Overall Rate</p>
+                  <p className="text-sm font-bold text-[#10b981]">24.0%</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Funnel Visualization */}
+          <div className="px-8 pb-4">
+            {/* Proportional Bar Funnel */}
+            <div className="relative flex flex-col gap-2">
+              {funnelData.map((step, i) => {
+                const widthPercent = (step.value / funnelData[0].value) * 100;
+                const overallConversion = ((step.value / funnelData[0].value) * 100).toFixed(1);
+                return (
+                  <div key={step.label} className="relative">
+                    {/* Drop-off indicator between steps */}
+                    {step.dropPercent !== null && (
+                      <div className="flex items-center gap-2 mb-1.5 ml-1">
+                        <div className="flex items-center gap-1">
+                          <svg width="10" height="10" viewBox="0 0 10 10" className="text-[#ba1a1a]"><path d="M5 2 L8 7 L2 7 Z" fill="currentColor" /></svg>
+                          <span className="text-[10px] font-bold text-[#ba1a1a]">-{step.dropPercent}%</span>
+                        </div>
+                        <span className="text-[9px] text-[#807568]">drop-off from previous stage</span>
+                        <div className="flex-1 h-px bg-[#d2c4b5]/20 ml-2" />
+                      </div>
+                    )}
+                    {/* Funnel bar row */}
+                    <div className="flex items-center gap-4">
+                      {/* Step number */}
+                      <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-white" style={{ backgroundColor: step.color }}>
+                        {i + 1}
+                      </div>
+                      {/* Bar container */}
+                      <div className="flex-1 relative">
+                        <div
+                          className="h-12 rounded-lg flex items-center justify-between px-5 transition-all duration-700 ease-out relative overflow-hidden"
+                          style={{
+                            width: `${Math.max(widthPercent, 20)}%`,
+                            backgroundColor: step.color,
+                          }}
+                        >
+                          {/* Subtle pattern overlay */}
+                          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 8px, rgba(255,255,255,0.15) 8px, rgba(255,255,255,0.15) 16px)' }} />
+                          <div className="relative flex items-center gap-2">
+                            <span className="text-base">{step.icon}</span>
+                            <span className="text-white text-xs font-bold uppercase tracking-wide">{step.label}</span>
+                          </div>
+                          <div className="relative text-right">
+                            <p className="text-white text-lg font-bold">{step.value.toLocaleString()}</p>
+                          </div>
+                        </div>
+                      </div>
+                      {/* Conversion badge */}
+                      <div className="flex-shrink-0 w-20 text-right">
+                        {i === 0 ? (
+                          <span className="text-[10px] font-bold text-[#795825] bg-[#795825]/5 px-2 py-1 rounded">100%</span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-[#5f5e5e] bg-[#f5f5f5] px-2 py-1 rounded">{overallConversion}%</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom Metrics Strip */}
+          <div className="mx-8 mb-8 mt-2 p-5 bg-gradient-to-r from-[#eff4ff] to-white rounded-xl border border-[#d2c4b5]/10">
+            <div className="grid grid-cols-4 gap-6">
+              {funnelData.map((step, i) => (
+                <div key={step.label} className="text-center relative">
+                  {i < funnelData.length - 1 && (
+                    <div className="absolute right-0 top-1/2 -translate-y-1/2 text-[#d2c4b5]">
+                      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+                    </div>
+                  )}
+                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider mb-1">{step.label}</p>
+                  <p className="text-lg font-bold text-[#0b1c30]">{step.value.toLocaleString()}</p>
+                  {step.conversionFromPrev !== null ? (
+                    <p className="text-[10px] text-[#795825] font-semibold mt-0.5">{step.conversionFromPrev}% from prev</p>
+                  ) : (
+                    <p className="text-[10px] text-[#807568] font-semibold mt-0.5">Entry point</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Top Cities */}
+        <div className="col-span-12 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Top Cities Performance</h4>
+              <p className="text-[10px] text-[#5f5e5e]">Regional booking distribution and revenue density</p>
+            </div>
+            <button className="text-[#795825] text-xs font-semibold">View Heatmap</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            {cityPerformance.map((city: any) => (
+              <div key={city.name} className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="font-bold text-[#0b1c30]">{city.name}</span>
+                  <span className="text-[#5f5e5e]">{city.revenue}</span>
+                </div>
+                <div className="h-1.5 w-full bg-[#e5eeff] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#B28B53] rounded-full"
+                    style={{ width: `${city.percentage}%`, opacity: city.percentage > 50 ? 1 : city.percentage > 30 ? 0.7 : city.percentage > 20 ? 0.5 : 0.3 }}
+                  />
+                </div>
+                <p className="text-[9px] text-[#807568]">{city.users}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 5: Dispute Center + Active Booking */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Dispute & Resolution Center */}
+        <div className="col-span-12 xl:col-span-5 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow flex flex-col">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-lg font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Dispute & Resolution Center</h3>
+            <span className="bg-[#ba1a1a]/10 text-[#ba1a1a] px-2 py-1 rounded text-[10px] font-bold uppercase">18 High Priority</span>
+          </div>
+          <div className="grid grid-cols-3 gap-3 mb-6">
+            <div className="border border-[#d2c4b5]/20 p-3 rounded-lg bg-[#eff4ff] text-center">
+              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Resolution Rate</p>
+              <p className="text-xl font-bold text-[#0b1c30]">94.2%</p>
+            </div>
+            <div className="border border-[#d2c4b5]/20 p-3 rounded-lg bg-[#eff4ff] text-center">
+              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Avg. Response</p>
+              <p className="text-xl font-bold text-[#0b1c30]">1.2h</p>
+            </div>
+            <div className="border border-[#d2c4b5]/20 p-3 rounded-lg bg-[#eff4ff] text-center">
+              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Escalated</p>
+              <p className="text-xl font-bold text-[#ba1a1a]">4</p>
+            </div>
+          </div>
+          <div className="space-y-3 flex-1">
+            {disputeItems.map((dispute: any) => (
+              <div key={dispute.id} className="group p-4 border border-[#d2c4b5]/10 rounded-xl hover:border-[#B28B53]/40 hover:bg-[#B28B53]/5 transition-all cursor-pointer">
+                <div className="flex justify-between items-start mb-2">
+                  <div className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full ${dispute.priority === 'high' ? 'bg-[#ba1a1a]' : 'bg-[#f59e0b]'}`} />
+                    <span className="font-bold text-sm text-[#0b1c30]">{dispute.id}</span>
+                  </div>
+                  <span className="text-[10px] text-[#807568]">{dispute.time}</span>
+                </div>
+                <p className="text-xs text-[#0b1c30] mb-3">{dispute.title}</p>
+                <div className="flex items-center justify-between">
+                  <div className="flex -space-x-2">
+                    <div className="w-6 h-6 rounded-full border-2 border-white bg-slate-200" />
+                    <div className="w-6 h-6 rounded-full border-2 border-white bg-slate-300" />
+                  </div>
+                  <button className="text-xs font-bold text-[#795825] group-hover:underline">Resolve →</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* Timeline Mini */}
+          <div className="p-4 bg-[#eff4ff]/50 rounded-xl mt-4">
+            <h5 className="text-[10px] font-bold uppercase mb-3 text-[#0b1c30]">Recent Status Activity</h5>
+            <div className="space-y-3 relative before:absolute before:left-1 before:top-2 before:bottom-2 before:w-[1px] before:bg-[#d2c4b5]/20">
+              <div className="flex items-center gap-3 relative pl-4">
+                <div className="absolute left-0 w-2 h-2 rounded-full bg-[#10b981]" />
+                <p className="text-[10px] text-[#0b1c30]"><span className="font-bold">#DSP-4882</span> marked as Resolved by <span className="text-[#795825]">Admin Kachi</span></p>
+              </div>
+              <div className="flex items-center gap-3 relative pl-4">
+                <div className="absolute left-0 w-2 h-2 rounded-full bg-[#f59e0b]" />
+                <p className="text-[10px] text-[#0b1c30]"><span className="font-bold">#DSP-4910</span> escalated to <span className="text-[#ba1a1a]">High Priority</span></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Active Booking Details */}
+        <div className="col-span-12 xl:col-span-7 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow">
+          <div className="flex justify-between items-center mb-6">
+            <div className="flex items-center gap-3">
+              <h3 className="text-lg font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Active Booking Details</h3>
+              <span className="bg-[#d1fae5] text-[#047857] px-2 py-0.5 rounded-full text-[10px] font-bold uppercase">In-Progress</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-[#d2c4b5]/10 pb-6 mb-6">
+            {/* Service Breakdown */}
+            <div className="space-y-4">
+              <h5 className="text-[10px] font-bold text-[#807568] uppercase">Service Breakdown</h5>
+              <div className="bg-[#eff4ff] p-4 rounded-xl space-y-3">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <p className="text-sm font-bold text-[#0b1c30]">Bridal Deluxe Package</p>
+                    <p className="text-[10px] text-[#5f5e5e]">2.5 Hour session</p>
+                  </div>
+                  <p className="font-bold text-[#0b1c30]">₦45,000</p>
+                </div>
+                <div className="flex justify-between items-center pt-2 border-t border-[#d2c4b5]/10">
+                  <p className="text-xs text-[#5f5e5e]">Add-on: Nail Art</p>
+                  <p className="text-xs text-[#0b1c30]">₦5,000</p>
+                </div>
+                <div className="flex justify-between items-center pt-2 border-t border-[#d2c4b5]/20">
+                  <p className="text-sm font-bold text-[#795825]">Total Amount</p>
+                  <p className="text-lg font-bold text-[#795825]">₦50,000</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <h5 className="text-[10px] font-bold text-[#807568] uppercase mb-1">Platform Fee</h5>
+                  <p className="text-lg font-bold text-[#B28B53]">₦5,000 <span className="text-xs text-[#807568] font-normal">(10%)</span></p>
+                </div>
+                <div>
+                  <h5 className="text-[10px] font-bold text-[#807568] uppercase mb-1">Net Payout</h5>
+                  <p className="text-lg font-bold text-[#0b1c30]">₦45,000</p>
+                </div>
+              </div>
+            </div>
+            {/* Service Timeline */}
+            <div className="space-y-4">
+              <h5 className="text-[10px] font-bold text-[#807568] uppercase">Service Timeline</h5>
+              <div className="space-y-4 relative before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[1px] before:bg-[#d2c4b5]/20">
+                {[
+                  { label: 'Booking Confirmed', time: 'May 17, 08:30 AM', status: 'done' },
+                  { label: 'Payment Verified', time: 'May 17, 08:35 AM', status: 'done' },
+                  { label: 'Service Started', time: 'May 17, 10:15 AM', status: 'active' },
+                  { label: 'Completion & Payout', time: 'Expected 12:45 PM', status: 'pending' },
+                ].map((step) => (
+                  <div key={step.label} className={`flex items-center gap-4 relative pl-8 ${step.status === 'pending' ? 'opacity-40' : ''}`}>
+                    <div className={`absolute left-0 w-4 h-4 rounded-full flex items-center justify-center ${
+                      step.status === 'done' ? 'bg-[#10b981]' :
+                      step.status === 'active' ? 'bg-[#B28B53] ring-4 ring-[#B28B53]/20' :
+                      'bg-[#d2c4b5]'
+                    }`}>
+                      {step.status !== 'pending' && (
+                        <span className="text-white text-[8px]">{step.status === 'active' ? '▶' : '✓'}</span>
+                      )}
+                    </div>
+                    <div>
+                      <p className={`text-xs font-bold ${step.status === 'active' ? 'text-[#0b1c30]' : ''}`}>{step.label}</p>
+                      <p className="text-[10px] text-[#5f5e5e]">{step.time}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          {/* Client & Vendor Info */}
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#e5eeff] flex items-center justify-center ring-2 ring-white shadow-sm">
+                  <span className="text-xs font-bold text-[#795825]">A</span>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#807568] uppercase font-bold">Client</p>
+                  <p className="text-sm font-bold text-[#0b1c30]">Amaka Okafor</p>
+                  <p className="text-[10px] text-[#5f5e5e]">History: 14 Bookings</p>
+                </div>
+              </div>
+              <div className="w-[1px] h-10 bg-[#d2c4b5]/20" />
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#e5eeff] flex items-center justify-center ring-2 ring-white shadow-sm">
+                  <span className="text-xs font-bold text-[#795825]">G</span>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#807568] uppercase font-bold">Vendor</p>
+                  <p className="text-sm font-bold text-[#0b1c30]">Glam Touch Studio</p>
+                  <p className="text-[10px] text-[#5f5e5e]">Status: Top Rated Gold</p>
+                </div>
+              </div>
+            </div>
+            <button className="bg-[#795825] text-white px-6 py-2 rounded-lg text-sm font-bold hover:brightness-110 transition-all">
+              Message Vendor
+            </button>
           </div>
         </div>
       </div>

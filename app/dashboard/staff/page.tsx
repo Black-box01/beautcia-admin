@@ -1,17 +1,19 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { DataTable, Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
-import { formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import {
+  Users, UserCheck, UserX, Star, Building2, Search, Edit, Trash2, ChevronLeft, ChevronRight,
+} from 'lucide-react';
 
 interface Staff {
   id: string;
@@ -37,21 +39,17 @@ interface Staff {
   };
 }
 
-interface GroupedStaff {
-  businessId: string;
-  businessName: string;
-  businessEmail?: string;
-  businessPhone?: string;
-  staff: Staff[];
-}
-
 export default function StaffPage() {
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [expandedBusinesses, setExpandedBusinesses] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState('');
+  const [businessFilter, setBusinessFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const queryClient = useQueryClient();
-  const { register, handleSubmit, reset, setValue } = useForm<Partial<Staff>>();
+  const { register, handleSubmit, reset } = useForm<Partial<Staff>>();
 
   useEffect(() => {
     if (isEditModalOpen && selectedStaff) {
@@ -70,34 +68,52 @@ export default function StaffPage() {
     },
   });
 
-  // Group staff by business
-  const groupedStaff: GroupedStaff[] = staff.reduce((acc: GroupedStaff[], member: Staff) => {
-    const existingBusiness = acc.find(g => g.businessId === member.businessId);
-    if (existingBusiness) {
-      existingBusiness.staff.push(member);
-    } else {
-      acc.push({
-        businessId: member.businessId,
-        businessName: member.business?.name || member.businessName || 'Unknown Business',
-        businessEmail: member.business?.email || member.businessEmail,
-        businessPhone: member.business?.phone || member.businessPhone,
-        staff: [member],
-      });
-    }
-    return acc;
-  }, []);
-
-  const toggleBusiness = (businessId: string) => {
-    setExpandedBusinesses(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(businessId)) {
-        newSet.delete(businessId);
-      } else {
-        newSet.add(businessId);
-      }
-      return newSet;
+  const businesses = useMemo(() => {
+    const map = new Map<string, string>();
+    staff.forEach((s: Staff) => {
+      const name = s.business?.name || s.businessName || 'Unknown';
+      map.set(s.businessId, name);
     });
-  };
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [staff]);
+
+  const filtered = useMemo(() => {
+    let result = [...staff];
+    if (search) {
+      const q = search.toLowerCase();
+      result = result.filter(
+        (s) =>
+          s.name?.toLowerCase().includes(q) ||
+          s.title?.toLowerCase().includes(q) ||
+          s.specialization?.toLowerCase().includes(q) ||
+          (s.business?.name || s.businessName || '').toLowerCase().includes(q)
+      );
+    }
+    if (businessFilter) result = result.filter((s) => s.businessId === businessFilter);
+    if (statusFilter === 'available') result = result.filter((s) => s.isAvailable);
+    if (statusFilter === 'unavailable') result = result.filter((s) => !s.isAvailable);
+    return result;
+  }, [staff, search, businessFilter, statusFilter]);
+
+  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const paginated = filtered.slice((page - 1) * itemsPerPage, page * itemsPerPage);
+
+  useEffect(() => { setPage(1); }, [search, businessFilter, statusFilter, itemsPerPage]);
+
+  const stats = useMemo(() => {
+    const available = staff.filter((s: Staff) => s.isAvailable).length;
+    const uniqueBusinesses = new Set(staff.map((s: Staff) => s.businessId)).size;
+    const avgRating = staff.length > 0 ? staff.reduce((sum: number, s: Staff) => sum + (s.rating || 0), 0) / staff.length : 0;
+    return { total: staff.length, available, unavailable: staff.length - available, uniqueBusinesses, avgRating };
+  }, [staff]);
+
+  const kpiCards = [
+    { title: 'Total Staff', value: stats.total, icon: Users, color: '#795825', bg: '#B28B53' },
+    { title: 'Available', value: stats.available, icon: UserCheck, color: '#16a34a', bg: '#dcfce7' },
+    { title: 'Unavailable', value: stats.unavailable, icon: UserX, color: '#dc2626', bg: '#fef2f2' },
+    { title: 'Businesses', value: stats.uniqueBusinesses, icon: Building2, color: '#2563eb', bg: '#eff6ff' },
+    { title: 'Avg Rating', value: stats.avgRating.toFixed(1), icon: Star, color: '#f59e0b', bg: '#fffbeb' },
+  ];
 
   const handleRefresh = async () => {
     try {
@@ -146,7 +162,6 @@ export default function StaffPage() {
 
   const onSubmitEdit = (data: Partial<Staff>) => {
     if (selectedStaff) {
-      // Cast fields
       const formattedData = {
         ...data,
         isAvailable: String(data.isAvailable) === 'true',
@@ -157,178 +172,329 @@ export default function StaffPage() {
     }
   };
 
-  const columns: Column<Staff>[] = [
-    { key: 'name', label: 'Name', sortable: true },
-    { key: 'title', label: 'Title' },
-    { key: 'specialization', label: 'Specialization' },
-    { key: 'business', label: 'Business', render: (s) => s.business?.name || 'N/A' },
-    {
-      key: 'rating',
-      label: 'Rating',
-      sortable: true,
-      render: (s) => `⭐ ${s.rating?.toFixed(1) || 0} (${s.reviewCount || 0})`,
-    },
-    {
-      key: 'isAvailable',
-      label: 'Status',
-      render: (s) => (
-        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-          s.isAvailable ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-        }`}>
-          {s.isAvailable ? 'Available' : 'Unavailable'}
-        </span>
-      ),
-    },
-    { key: 'createdAt', label: 'Created', sortable: true, render: (s) => formatDate(s.createdAt) },
-  ];
+  const getInitial = (name: string) => (name ? name.charAt(0).toUpperCase() : '?');
+
+  const pageNumbers = useMemo(() => {
+    const pages: (number | string)[] = [];
+    const maxVisible = 5;
+    if (totalPages <= maxVisible) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      const start = Math.max(2, page - 1);
+      const end = Math.min(totalPages - 1, page + 1);
+      if (start > 2) pages.push('...');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 1) pages.push('...');
+      pages.push(totalPages);
+    }
+    return pages;
+  }, [totalPages, page]);
+
+  // Business breakdown for sidebar
+  const businessBreakdown = useMemo(() => {
+    const map = new Map<string, { name: string; total: number; available: number }>();
+    staff.forEach((s: Staff) => {
+      const bName = s.business?.name || s.businessName || 'Unknown';
+      if (!map.has(s.businessId)) map.set(s.businessId, { name: bName, total: 0, available: 0 });
+      const entry = map.get(s.businessId)!;
+      entry.total++;
+      if (s.isAvailable) entry.available++;
+    });
+    return Array.from(map.entries())
+      .map(([id, data]) => ({ id, ...data }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8);
+  }, [staff]);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Staff Management</h1>
-          <p className="text-gray-600 mt-1">
-            View all staff members - {staff.length} staff across {groupedStaff.length} businesses
+          <h1 className="text-2xl font-bold text-[#0b1c30]">Staff Members</h1>
+          <p className="text-sm text-[#5f5e5e] mt-1">
+            Manage staff across all vendors — {stats.total} staff across {stats.uniqueBusinesses} businesses
           </p>
         </div>
-        <Button 
-          variant="secondary" 
+        <button
           onClick={handleRefresh}
           disabled={isRefreshing || isLoading}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
         >
-          <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
           {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </Button>
+        </button>
       </div>
 
-      <div className="space-y-4">
-        {isLoading ? (
-          <div className="text-center py-8 text-gray-500">Loading...</div>
-        ) : groupedStaff.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">No staff members found</div>
-        ) : (
-          groupedStaff.map((group) => (
-            <div key={group.businessId} className="bg-white rounded-lg shadow overflow-hidden">
-              {/* Business Header */}
-              <div 
-                className="bg-green-50 px-6 py-4 cursor-pointer hover:bg-green-100 transition-colors flex items-center justify-between"
-                onClick={() => toggleBusiness(group.businessId)}
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-xl font-semibold text-gray-900">{group.businessName}</h3>
-                    <span className="px-3 py-1 text-sm font-medium bg-green-200 text-green-800 rounded-full">
-                      {group.staff.length} staff member{group.staff.length !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  {(group.businessEmail || group.businessPhone) && (
-                    <div className="flex gap-4 mt-1 text-sm text-gray-600">
-                      {group.businessEmail && <span>📧 {group.businessEmail}</span>}
-                      {group.businessPhone && <span>📞 {group.businessPhone}</span>}
-                    </div>
-                  )}
-                </div>
-                <div className="text-gray-500">
-                  {expandedBusinesses.has(group.businessId) ? (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                    </svg>
-                  ) : (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  )}
-                </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {kpiCards.map((kpi) => (
+          <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: kpi.bg }}>
+                <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
               </div>
-
-              {/* Staff Table */}
-              {expandedBusinesses.has(group.businessId) && (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Staff Member</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Title</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Specialization</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rating</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Joined</th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {group.staff.map((member) => (
-                        <tr key={member.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="flex items-center">
-                              {member.profileImageUrl ? (
-                                <img 
-                                  src={member.profileImageUrl} 
-                                  alt={member.name} 
-                                  className="w-10 h-10 rounded-full object-cover"
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-                                  <span className="text-green-600 font-semibold text-sm">
-                                    {member.name?.charAt(0).toUpperCase()}
-                                  </span>
-                                </div>
-                              )}
-                              <div className="ml-3">
-                                <p className="text-sm font-medium text-gray-900">{member.name}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {member.title || '-'}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {member.specialization || '-'}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            ⭐ {member.rating?.toFixed(1) || '0.0'} ({member.reviewCount || 0})
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                              member.isAvailable ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {member.isAvailable ? 'Available' : 'Unavailable'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(member.createdAt)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => handleEdit(member)}
-                                className="text-blue-600 hover:text-blue-900"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                              </button>
-                              <button
-                                onClick={() => handleDelete(member)}
-                                className="text-red-600 hover:text-red-900"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
-          ))
-        )}
+            <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value}</div>
+          </div>
+        ))}
       </div>
 
+      {/* Main Grid: Table + Sidebar */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Table */}
+        <div className="col-span-12 lg:col-span-9 bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+          {/* Filter Bar */}
+          <div className="px-6 py-4 border-b border-[#d2c4b5]/10 flex flex-col md:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
+              <input
+                type="text"
+                placeholder="Search by name, title, specialization..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53]"
+              />
+            </div>
+            <select
+              value={businessFilter}
+              onChange={(e) => setBusinessFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[200px]"
+            >
+              <option value="">All Businesses</option>
+              {businesses.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[160px]"
+            >
+              <option value="">All Status</option>
+              <option value="available">Available</option>
+              <option value="unavailable">Unavailable</option>
+            </select>
+          </div>
+
+          {/* Table Content */}
+          {isLoading ? (
+            <div className="p-8 text-center text-[#807568]">Loading staff members...</div>
+          ) : paginated.length === 0 ? (
+            <div className="p-8 text-center text-[#807568]">No staff members found</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-[#f8f9ff]">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Staff</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Business</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Role</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Rating</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Joined</th>
+                    <th className="px-6 py-3 text-right text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d2c4b5]/10">
+                  {paginated.map((member: Staff) => (
+                    <tr key={member.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          {member.profileImageUrl ? (
+                            <img src={member.profileImageUrl} alt={member.name} className="w-9 h-9 rounded-full object-cover" />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-[#B28B53]/10 flex items-center justify-center">
+                              <span className="text-sm font-semibold text-[#795825]">{getInitial(member.name)}</span>
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-sm font-semibold text-[#0b1c30]">{member.name}</p>
+                            <p className="text-xs text-[#807568]">{member.specialization || member.title || '—'}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-[#0b1c30]">{member.business?.name || member.businessName || '—'}</td>
+                      <td className="px-6 py-4 text-sm text-[#5f5e5e]">{member.title || '—'}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                          <span className="text-sm font-medium text-[#0b1c30]">{member.rating?.toFixed(1) || '0.0'}</span>
+                          <span className="text-xs text-[#807568]">({member.reviewCount || 0})</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={cn(
+                          'px-2.5 py-1 text-xs font-medium rounded-full',
+                          member.isAvailable ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'
+                        )}>
+                          {member.isAvailable ? 'Available' : 'Unavailable'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-[#807568]">{formatDate(member.createdAt)}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button onClick={() => handleEdit(member)} className="p-1.5 rounded-lg hover:bg-[#B28B53]/10 text-[#795825]" title="Edit">
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => handleDelete(member)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Delete">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {!isLoading && filtered.length > 0 && (
+            <div className="px-6 py-4 border-t border-[#d2c4b5]/10 flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-[#807568]">Show</span>
+                <select
+                  value={itemsPerPage}
+                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                  className="px-2 py-1 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded text-sm"
+                >
+                  {[10, 25, 50].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <span className="text-sm text-[#807568]">of {filtered.length} staff</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4 text-[#795825]" />
+                </button>
+                {pageNumbers.map((p, i) =>
+                  typeof p === 'number' ? (
+                    <button
+                      key={i}
+                      onClick={() => setPage(p)}
+                      className={cn(
+                        'w-8 h-8 rounded-lg text-sm font-medium transition-colors',
+                        page === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10'
+                      )}
+                    >
+                      {p}
+                    </button>
+                  ) : (
+                    <span key={i} className="w-8 h-8 flex items-center justify-center text-[#807568]">...</span>
+                  )
+                )}
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronRight className="w-4 h-4 text-[#795825]" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Sidebar */}
+        <div className="col-span-12 lg:col-span-3 space-y-6">
+          {/* Availability */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Availability</h3>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
+                  <span className="text-sm text-[#5f5e5e]">Available</span>
+                </div>
+                <span className="text-sm font-semibold text-[#0b1c30]">{stats.available}</span>
+              </div>
+              <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-full bg-green-500 rounded-full" style={{ width: `${stats.total ? (stats.available / stats.total) * 100 : 0}%` }} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-2.5 h-2.5 rounded-full bg-gray-400" />
+                  <span className="text-sm text-[#5f5e5e]">Unavailable</span>
+                </div>
+                <span className="text-sm font-semibold text-[#0b1c30]">{stats.unavailable}</span>
+              </div>
+              <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-full bg-gray-400 rounded-full" style={{ width: `${stats.total ? (stats.unavailable / stats.total) * 100 : 0}%` }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Staff by Business */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Staff by Business</h3>
+            <div className="space-y-3">
+              {businessBreakdown.map((b) => (
+                <button
+                  key={b.id}
+                  onClick={() => setBusinessFilter(businessFilter === b.id ? '' : b.id)}
+                  className={cn(
+                    'w-full text-left px-3 py-2.5 rounded-lg transition-colors',
+                    businessFilter === b.id ? 'bg-[#B28B53]/10 border border-[#B28B53]/20' : 'hover:bg-[#f8f9ff]'
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium text-[#0b1c30] truncate">{b.name}</span>
+                    <span className="text-xs font-semibold text-[#795825]">{b.total}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#B28B53] rounded-full"
+                        style={{ width: `${b.total ? (b.available / b.total) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <span className="text-xs text-[#807568]">{b.available}/{b.total}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Top Rated Staff */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Top Rated Staff</h3>
+            <div className="space-y-3">
+              {[...staff]
+                .sort((a: Staff, b: Staff) => (b.rating || 0) - (a.rating || 0))
+                .slice(0, 5)
+                .map((member: Staff) => (
+                  <div key={member.id} className="flex items-center gap-3">
+                    {member.profileImageUrl ? (
+                      <img src={member.profileImageUrl} alt={member.name} className="w-8 h-8 rounded-full object-cover" />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-[#B28B53]/10 flex items-center justify-center">
+                        <span className="text-xs font-semibold text-[#795825]">{getInitial(member.name)}</span>
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-[#0b1c30] truncate">{member.name}</p>
+                      <p className="text-xs text-[#807568] truncate">{member.business?.name || member.businessName || ''}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      <span className="text-xs font-semibold text-[#0b1c30]">{member.rating?.toFixed(1) || '0.0'}</span>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Edit Modal */}
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Staff Member" size="lg">
         <form key={selectedStaff?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">

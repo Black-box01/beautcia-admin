@@ -64,11 +64,16 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#f8f9ff] to-[#e5eeff]">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-xl p-8">
+        <div className="bg-white rounded-2xl shadow-xl p-8 border border-[#d2c4b5]/30">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gray-900">Beautcia Admin</h1>
+            <div className="flex justify-center mb-4">
+              <div className="w-16 h-16 rounded-2xl flex items-center justify-center overflow-hidden shadow-lg bg-white p-1.5 border border-[#d2c4b5]/20">
+                <img src="/logo.png" alt="Beautcia" className="w-full h-full object-contain" />
+              </div>
+            </div>
+            <h1 className="text-3xl font-bold text-gray-900" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Beautcia Admin</h1>
             <p className="text-gray-600 mt-2">Sign in to your admin account</p>
           </div>
 
@@ -80,43 +85,45 @@ export default function LoginPage() {
             )}
 
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+              <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#B28B53]/60" />
               <Input
                 type="email"
                 placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="pl-10"
+                className="pl-10 border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20"
               />
             </div>
 
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+              <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#B28B53]/60" />
               <Input
                 type="password"
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="pl-10"
+                className="pl-10 border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20"
               />
             </div>
 
             <Button
               type="submit"
-              className="w-full"
+              className="w-full bg-gradient-to-r from-[#B28B53] to-[#9A7540] hover:from-[#9A7540] hover:to-[#795825] text-white font-semibold border-0 shadow-lg shadow-[#B28B53]/20 transition-all duration-200 active:scale-95"
               disabled={loginMutation.isPending}
             >
               {loginMutation.isPending ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
 
-          {/* <div className="mt-6 text-center text-sm text-gray-600">
-            <p>Demo Credentials:</p>
-            <p className="mt-1">Email: admin@beautcia.com</p>
-            <p>Password: admin123</p>
-          </div> */}
+          <div className="mt-6 text-center">
+            <div className="flex items-center gap-2 justify-center">
+              <div className="h-px w-12 bg-[#d2c4b5]/50" />
+              <span className="text-[10px] text-[#B28B53] uppercase tracking-widest font-semibold">Beautcia</span>
+              <div className="h-px w-12 bg-[#d2c4b5]/50" />
+            </div>
+          </div>
         </div>
       </div>
     </div>

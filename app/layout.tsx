@@ -8,6 +8,13 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+// Load Hanken Grotesk for headings and labels
+const hankenGrotesk = Inter({
+  subsets: ["latin"],
+  variable: "--font-hanken",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Beautcia Admin Dashboard",
   description: "Admin dashboard for Beautcia beauty services platform",
@@ -20,7 +27,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} antialiased`}>
+      <head>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,100..900;1,100..900&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className={`${inter.variable} ${hankenGrotesk.variable} antialiased`}>
         <Providers>{children}</Providers>
       </body>
     </html>

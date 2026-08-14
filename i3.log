@@ -1,0 +1,23 @@
+Fetching deployment "beautcia-admin-cqmgf7hq1-black-box-tech-s-projects.vercel.app" in black-box-tech-s-projects
+> Fetched deployment "beautcia-admin-cqmgf7hq1-black-box-tech-s-projects.vercel.app" in black-box-tech-s-projects [679ms]
+
+  General
+
+    id		dpl_Ezwy7mjPTzDiMctW1Y3TzerAECcL
+    name	beautcia-admin
+    target	preview
+    status	UNKNOWN
+    url		https://beautcia-admin-cqmgf7hq1-black-box-tech-s-projects.vercel.app
+    created	Thu Jul 30 2026 08:06:39 GMT+0100 (West Africa Time) [28m ago]
+
+
+  Aliases
+
+    ╶ https://beautcia-admin-onyevid-1096-black-box-tech-s-projects.vercel.app
+    
+
+  Builds
+
+    ╶ .        [0ms]
+    
+

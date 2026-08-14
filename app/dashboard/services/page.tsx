@@ -1,17 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { DataTable, Column } from '@/components/ui/data-table';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
-import { formatDate, formatCurrency } from '@/lib/utils';
-import { Plus, RefreshCw } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import {
+  Sparkles, CheckCircle2, PauseCircle, LayoutGrid, Wallet, Search,
+  ChevronLeft, ChevronRight, Edit, Trash2, TrendingUp,
+  Scissors, Brush, Palette, Heart, Smile, Star,
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Service {
   id: string;
@@ -25,6 +30,7 @@ interface Service {
   businessId: string;
   businessName?: string;
   createdAt: string;
+  imageUrl?: string;
   business?: {
     id: string;
     name: string;
@@ -34,16 +40,11 @@ interface Service {
   };
 }
 
-interface GroupedServices {
-  businessId: string;
-  businessName: string;
-  businessEmail?: string;
-  businessPhone?: string;
-  services: Service[];
-}
+// ─── Constants ───────────────────────────────────────────────────────────────
 
 const CATEGORIES = [
   { value: 'haircut', label: 'Haircut & Styling' },
+  { value: 'hair', label: 'Hair' },
   { value: 'nails', label: 'Nail Services' },
   { value: 'makeup', label: 'Makeup' },
   { value: 'spa', label: 'Spa & Wellness' },
@@ -52,50 +53,50 @@ const CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
+const categoryIcons: Record<string, React.ElementType> = {
+  hair: Scissors,
+  haircut: Scissors,
+  makeup: Brush,
+  nails: Palette,
+  spa: Sparkles,
+  massage: Heart,
+  skincare: Smile,
+  other: LayoutGrid,
+};
+
+const categoryLabels: Record<string, string> = {
+  hair: 'Hair',
+  haircut: 'Haircut & Styling',
+  nails: 'Nails',
+  makeup: 'Makeup',
+  spa: 'Spa & Massage',
+  massage: 'Spa & Massage',
+  skincare: 'Skincare',
+  other: 'Other',
+};
+
+const formatNaira = (amount: number): string => `₦${amount.toLocaleString()}`;
+
+// ─── Component ───────────────────────────────────────────────────────────────
+
 export default function ServicesPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [expandedBusinesses, setExpandedBusinesses] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const queryClient = useQueryClient();
-  const { register, handleSubmit, reset, setValue } = useForm<Partial<Service>>();
+  const { register, handleSubmit, reset } = useForm<Partial<Service>>();
 
-  const { data: services = [], isLoading, refetch } = useQuery({
+  const { data: services = [], isLoading } = useQuery<Service[]>({
     queryKey: ['services'],
     queryFn: async () => {
       const response = await apiClient.get('/services');
-      return response.data;
+      return Array.isArray(response.data) ? response.data : response.data?.data || [];
     },
   });
-
-  // Group services by business
-  const groupedServices: GroupedServices[] = services.reduce((acc: GroupedServices[], service: Service) => {
-    const existingBusiness = acc.find(g => g.businessId === service.businessId);
-    if (existingBusiness) {
-      existingBusiness.services.push(service);
-    } else {
-      acc.push({
-        businessId: service.businessId,
-        businessName: service.business?.name || service.businessName || 'Unknown Business',
-        businessEmail: service.business?.email,
-        businessPhone: service.business?.phone,
-        services: [service],
-      });
-    }
-    return acc;
-  }, []);
-
-  const toggleBusiness = (businessId: string) => {
-    setExpandedBusinesses(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(businessId)) {
-        newSet.delete(businessId);
-      } else {
-        newSet.add(businessId);
-      }
-      return newSet;
-    });
-  };
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<Service> }) => {
@@ -119,47 +120,70 @@ export default function ServicesPage() {
     },
   });
 
-  const columns: Column<Service>[] = [
-    { key: 'name', label: 'Service Name', sortable: true },
-    {
-      key: 'category',
-      label: 'Category',
-      sortable: true,
-      render: (s) => CATEGORIES.find(c => c.value === s.category)?.label || s.category,
-    },
-    { key: 'price', label: 'Base Price', sortable: true, render: (s) => formatCurrency(s.price) },
-    { key: 'onSitePrice', label: 'On-Site', render: (s) => formatCurrency(s.onSitePrice || 0) },
-    { key: 'homeServicePrice', label: 'Home Service', render: (s) => formatCurrency(s.homeServicePrice || 0) },
-    { key: 'duration', label: 'Duration (min)', sortable: true },
-    { key: 'createdAt', label: 'Created', sortable: true, render: (s) => formatDate(s.createdAt) },
-  ];
+  // ─── Computed ──────────────────────────────────────────────────────────────
 
-  const handleRefresh = async () => {
-    try {
-      setIsRefreshing(true);
-      await queryClient.invalidateQueries({ queryKey: ['services'] });
-      await refetch();
-    } catch (error) {
-      console.error('Error refreshing services:', error);
-    } finally {
-      setIsRefreshing(false);
+  const metrics = useMemo(() => {
+    const total = services.length;
+    const categories = new Set(services.map((s) => s.category)).size;
+    const avgPrice = total > 0 ? services.reduce((sum, s) => sum + (s.price || 0), 0) / total : 0;
+    const active = services.filter((s) => s.price > 0).length;
+    const inactive = total - active;
+
+    const categoryBreakdown: Record<string, number> = {};
+    services.forEach((s) => {
+      const label = categoryLabels[s.category] || s.category;
+      categoryBreakdown[label] = (categoryBreakdown[label] || 0) + 1;
+    });
+
+    return { total, active, inactive, categories, avgPrice, categoryBreakdown };
+  }, [services]);
+
+  const filtered = useMemo(() => {
+    let items = [...services];
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      items = items.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.businessName?.toLowerCase().includes(q) ||
+          s.business?.name?.toLowerCase().includes(q) ||
+          s.category?.toLowerCase().includes(q)
+      );
     }
-  };
+    if (categoryFilter) items = items.filter((s) => s.category === categoryFilter);
+    if (statusFilter === 'active') items = items.filter((s) => s.price > 0);
+    if (statusFilter === 'inactive') items = items.filter((s) => s.price <= 0);
+    return items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [services, searchQuery, categoryFilter, statusFilter]);
+
+  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, categoryFilter, statusFilter, itemsPerPage]);
+
+  const topServices = useMemo(() => [...services].sort((a, b) => b.price - a.price).slice(0, 6), [services]);
+
+  const kpiCards = [
+    { title: 'Total Services', value: metrics.total, icon: Sparkles, color: '#795825', bg: '#B28B53' },
+    { title: 'Active', value: metrics.active, icon: CheckCircle2, color: '#16a34a', bg: '#dcfce7' },
+    { title: 'Inactive', value: metrics.inactive, icon: PauseCircle, color: '#dc2626', bg: '#fef2f2' },
+    { title: 'Categories', value: metrics.categories, icon: LayoutGrid, color: '#2563eb', bg: '#eff6ff' },
+    { title: 'Avg Price', value: formatNaira(Math.round(metrics.avgPrice)), icon: Wallet, color: '#f59e0b', bg: '#fffbeb' },
+  ];
 
   const handleEdit = (service: Service) => {
     setSelectedService(service);
     setIsEditModalOpen(true);
   };
 
-  const handleDelete = async (service: Service) => {
-    if (confirm(`Are you sure you want to delete ${service.name}?`)) {
+  const handleDelete = (service: Service) => {
+    if (confirm(`Are you sure you want to delete "${service.name}"?`)) {
       deleteMutation.mutate(service.id);
     }
   };
 
   const onSubmitEdit = (data: Partial<Service>) => {
     if (selectedService) {
-      // Cast numbers
       const formattedData = {
         ...data,
         price: data.price ? parseFloat(data.price as any) : 0,
@@ -171,132 +195,260 @@ export default function ServicesPage() {
     }
   };
 
+  const pageNumbers = useMemo(() => {
+    const pages: (number | string)[] = [];
+    const maxVisible = 5;
+    if (totalPages <= maxVisible) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      const start = Math.max(2, currentPage - 1);
+      const end = Math.min(totalPages - 1, currentPage + 1);
+      if (start > 2) pages.push('...');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 1) pages.push('...');
+      pages.push(totalPages);
+    }
+    return pages;
+  }, [totalPages, currentPage]);
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Services Management</h1>
-          <p className="text-gray-600 mt-1">
-            Manage all beauty services - {services.length} services across {groupedServices.length} businesses
-          </p>
-        </div>
-        <Button 
-          variant="secondary" 
-          onClick={handleRefresh}
-          disabled={isRefreshing || isLoading}
-        >
-          <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </Button>
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-[#0b1c30]">Services</h1>
+        <p className="text-sm text-[#5f5e5e] mt-1">Manage all services listed on the platform</p>
       </div>
 
-      <div className="space-y-4">
-        {isLoading ? (
-          <div className="text-center py-8 text-gray-500">Loading...</div>
-        ) : groupedServices.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">No services found</div>
-        ) : (
-          groupedServices.map((group) => (
-            <div key={group.businessId} className="bg-white rounded-lg shadow overflow-hidden">
-              {/* Business Header */}
-              <div 
-                className="bg-blue-50 px-6 py-4 cursor-pointer hover:bg-blue-100 transition-colors flex items-center justify-between"
-                onClick={() => toggleBusiness(group.businessId)}
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-xl font-semibold text-gray-900">{group.businessName}</h3>
-                    <span className="px-3 py-1 text-sm font-medium bg-blue-200 text-blue-800 rounded-full">
-                      {group.services.length} service{group.services.length !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  {(group.businessEmail || group.businessPhone) && (
-                    <div className="flex gap-4 mt-1 text-sm text-gray-600">
-                      {group.businessEmail && <span>📧 {group.businessEmail}</span>}
-                      {group.businessPhone && <span>📞 {group.businessPhone}</span>}
-                    </div>
-                  )}
-                </div>
-                <div className="text-gray-500">
-                  {expandedBusinesses.has(group.businessId) ? (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                    </svg>
-                  ) : (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  )}
-                </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {kpiCards.map((kpi) => (
+          <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: kpi.bg }}>
+                <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
               </div>
-
-              {/* Services Table */}
-              {expandedBusinesses.has(group.businessId) && (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service Name</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Base Price</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">On-Site</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Home Service</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Duration</th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {group.services.map((service) => (
-                        <tr key={service.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {service.name}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {CATEGORIES.find(c => c.value === service.category)?.label || service.category}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {formatCurrency(service.price)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatCurrency(service.onSitePrice || 0)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatCurrency(service.homeServicePrice || 0)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {service.duration ? `${service.duration} min` : '-'}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => handleEdit(service)}
-                                className="text-blue-600 hover:text-blue-900"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                              </button>
-                              <button
-                                onClick={() => handleDelete(service)}
-                                className="text-red-600 hover:text-red-900"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
-          ))
-        )}
+            <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value}</div>
+          </div>
+        ))}
       </div>
 
+      {/* Main Grid: Table + Sidebar */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Table */}
+        <div className="col-span-12 lg:col-span-9 bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+          {/* Filter Bar */}
+          <div className="px-6 py-4 border-b border-[#d2c4b5]/10 flex flex-col md:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
+              <input
+                type="text"
+                placeholder="Search by name, vendor, category..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53]"
+              />
+            </div>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[200px]"
+            >
+              <option value="">All Categories</option>
+              {CATEGORIES.map((c) => (
+                <option key={c.value} value={c.value}>{c.label}</option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[150px]"
+            >
+              <option value="">All Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          {/* Table Content */}
+          {isLoading ? (
+            <div className="p-8 text-center text-[#807568]">Loading services...</div>
+          ) : paginated.length === 0 ? (
+            <div className="p-8 text-center text-[#807568]">No services found</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-[#f8f9ff]">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Service</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Category</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Vendor</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Price</th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-right text-xs font-semibold text-[#5f5e5e] uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d2c4b5]/10">
+                  {paginated.map((service) => {
+                    const CatIcon = categoryIcons[service.category] || Sparkles;
+                    return (
+                      <tr key={service.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-[#B28B53]/10 flex items-center justify-center flex-shrink-0">
+                              <CatIcon className="w-5 h-5 text-[#795825]" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-[#0b1c30]">{service.name}</p>
+                              <p className="text-xs text-[#807568]">{service.duration ? `${service.duration} min` : '—'}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-[#5f5e5e]">
+                          {categoryLabels[service.category] || service.category}
+                        </td>
+                        <td className="px-6 py-4 text-sm text-[#0b1c30]">
+                          {service.business?.name || service.businessName || '—'}
+                        </td>
+                        <td className="px-6 py-4 text-sm font-bold text-[#0b1c30]">
+                          {formatNaira(service.price)}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={cn(
+                            'px-2.5 py-1 text-xs font-medium rounded-full',
+                            service.price > 0 ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'
+                          )}>
+                            {service.price > 0 ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <button onClick={() => handleEdit(service)} className="p-1.5 rounded-lg hover:bg-[#B28B53]/10 text-[#795825]" title="Edit">
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => handleDelete(service)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Delete">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {!isLoading && filtered.length > 0 && (
+            <div className="px-6 py-4 border-t border-[#d2c4b5]/10 flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-[#807568]">Show</span>
+                <select
+                  value={itemsPerPage}
+                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                  className="px-2 py-1 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded text-sm"
+                >
+                  {[10, 25, 50].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <span className="text-sm text-[#807568]">of {filtered.length} services</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4 text-[#795825]" />
+                </button>
+                {pageNumbers.map((p, i) =>
+                  typeof p === 'number' ? (
+                    <button
+                      key={i}
+                      onClick={() => setCurrentPage(p)}
+                      className={cn(
+                        'w-8 h-8 rounded-lg text-sm font-medium transition-colors',
+                        currentPage === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10'
+                      )}
+                    >
+                      {p}
+                    </button>
+                  ) : (
+                    <span key={i} className="w-8 h-8 flex items-center justify-center text-[#807568]">...</span>
+                  )
+                )}
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-lg hover:bg-[#B28B53]/5 disabled:opacity-30"
+                >
+                  <ChevronRight className="w-4 h-4 text-[#795825]" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Sidebar */}
+        <div className="col-span-12 lg:col-span-3 space-y-6">
+          {/* Categories Breakdown */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Categories</h3>
+            <div className="space-y-2">
+              {Object.entries(metrics.categoryBreakdown)
+                .sort(([, a], [, b]) => b - a)
+                .map(([label, count]) => {
+                  const catKey = Object.keys(categoryLabels).find((k) => categoryLabels[k] === label) || '';
+                  const Icon = categoryIcons[catKey] || Sparkles;
+                  return (
+                    <button
+                      key={label}
+                      onClick={() => setCategoryFilter(categoryFilter === label ? '' : catKey)}
+                      className={cn(
+                        'w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors',
+                        categoryFilter === catKey ? 'bg-[#B28B53]/10 border border-[#B28B53]/20' : 'hover:bg-[#f8f9ff]'
+                      )}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon className="w-4 h-4 text-[#795825]" />
+                        <span className="text-sm text-[#0b1c30]">{label}</span>
+                      </div>
+                      <span className="text-xs font-semibold text-[#795825]">{count}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+
+          {/* Top Priced Services */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-5">
+            <h3 className="text-sm font-semibold text-[#0b1c30] mb-4">Top Priced Services</h3>
+            <div className="space-y-3">
+              {topServices.map((service) => {
+                const CatIcon = categoryIcons[service.category] || Sparkles;
+                return (
+                  <div key={service.id} className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-[#B28B53]/10 flex items-center justify-center flex-shrink-0">
+                      <CatIcon className="w-4 h-4 text-[#795825]" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-[#0b1c30] truncate">{service.name}</p>
+                      <p className="text-xs text-[#807568] truncate">{service.business?.name || service.businessName || ''}</p>
+                    </div>
+                    <span className="text-xs font-bold text-[#795825]">{formatNaira(service.price)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Edit Modal */}
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Service" size="lg">
         <form key={selectedService?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">

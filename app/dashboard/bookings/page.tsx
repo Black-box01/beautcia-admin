@@ -1,16 +1,20 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { formatDate } from '@/lib/utils';
-import { RefreshCw } from 'lucide-react';
+import { formatDate, formatCurrency } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import {
+  Calendar, DollarSign, TrendingUp, Clock, Search, Download,
+  RefreshCw, ChevronLeft, ChevronRight, Filter, Eye, XCircle, AlertTriangle
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
 interface Booking {
@@ -32,28 +36,64 @@ interface Booking {
   businessPhone?: string;
   createdAt: string;
   updatedAt: string;
-  client?: { id: string; name: string; email: string; role?: string };
+  client?: { id: string; name: string; email: string; role?: string; phoneNumber?: string };
   service?: { id: string; name: string; price?: number; category?: string };
   business?: { id: string; name: string; email?: string; phone?: string; address?: string };
   staff?: { id: string; name: string; title?: string };
 }
 
-interface GroupedBookings {
+const statusColors: Record<string, string> = {
+  completed: 'bg-green-100 text-green-700',
+  confirmed: 'bg-indigo-100 text-indigo-700',
+  pending: 'bg-yellow-100 text-yellow-700',
+  cancelled: 'bg-red-100 text-red-700',
+  'in-progress': 'bg-purple-100 text-purple-700',
+  disputed: 'bg-red-100 text-red-700',
+};
+
+const paymentColors: Record<string, string> = {
+  paid_to_business: 'bg-blue-100 text-blue-700',
+  paid: 'bg-green-100 text-green-700',
+  pending: 'bg-orange-100 text-orange-700',
+  refunded: 'bg-gray-100 text-gray-700',
+};
+
+interface DeclinedAppointment {
+  id: string;
+  bookingId: string;
   businessId: string;
+  clientId: string;
+  reason: string;
+  createdAt: string;
+  bookingDate: string;
   businessName: string;
   businessEmail?: string;
   businessPhone?: string;
-  bookings: Booking[];
+  clientName: string;
+  clientEmail: string;
+  clientPhone?: string;
 }
+
+const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50];
 
 function BookingsContent() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const statusFilter = searchParams.get('status');
+
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const router = useRouter();
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
-  const [expandedBusinesses, setExpandedBusinesses] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [businessFilter, setBusinessFilter] = useState('');
+  const [statusDropdown, setStatusDropdown] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [activeTab, setActiveTab] = useState<'bookings' | 'declined'>('bookings');
+  const [declinedSearch, setDeclinedSearch] = useState('');
+  const [declinedPage, setDeclinedPage] = useState(1);
   const { register, handleSubmit, reset, setValue } = useForm<Partial<Booking>>();
 
   useEffect(() => {
@@ -74,50 +114,116 @@ function BookingsContent() {
     },
   });
 
-  // Filter bookings based on status query parameter
-  const bookings = statusFilter 
-    ? allBookings.filter((b: Booking) => b.status === statusFilter)
-    : allBookings;
-
-  // Group bookings by business
-  const groupedBookings: GroupedBookings[] = bookings.reduce((acc: GroupedBookings[], booking: Booking) => {
-    const existingBusiness = acc.find(g => g.businessId === booking.businessId);
-    if (existingBusiness) {
-      existingBusiness.bookings.push(booking);
-    } else {
-      acc.push({
-        businessId: booking.businessId,
-        businessName: booking.business?.name || booking.businessName || 'Unknown Business',
-        businessEmail: booking.business?.email || booking.businessEmail,
-        businessPhone: booking.business?.phone || booking.businessPhone,
-        bookings: [booking],
-      });
-    }
-    return acc;
-  }, []);
-
-  const toggleBusiness = (businessId: string) => {
-    setExpandedBusinesses(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(businessId)) {
-        newSet.delete(businessId);
-      } else {
-        newSet.add(businessId);
-      }
-      return newSet;
-    });
-  };
-
-  const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const response = await apiClient.put(`/bookings/${id}/status`, { status });
+  // Fetch declined appointments
+  const { data: declinedAppointments = [], isLoading: declinedLoading, refetch: refetchDeclined } = useQuery({
+    queryKey: ['declined-appointments'],
+    queryFn: async () => {
+      const response = await apiClient.get('/bookings/declined');
       return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings-admin'] });
     },
   });
 
+  // Apply filters
+  const filteredBookings = useMemo(() => {
+    let result = Array.isArray(allBookings) ? allBookings : [];
+
+    // URL status filter
+    if (statusFilter) {
+      result = result.filter((b: Booking) => b.status === statusFilter);
+    }
+    // Search filter
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter((b: Booking) =>
+        b.id?.toLowerCase().includes(q) ||
+        b.client?.name?.toLowerCase().includes(q) ||
+        b.business?.name?.toLowerCase().includes(q) ||
+        b.businessName?.toLowerCase().includes(q) ||
+        b.service?.name?.toLowerCase().includes(q)
+      );
+    }
+    // Business filter
+    if (businessFilter) {
+      result = result.filter((b: Booking) =>
+        (b.business?.name || b.businessName) === businessFilter
+      );
+    }
+    // Status dropdown filter
+    if (statusDropdown) {
+      result = result.filter((b: Booking) => b.status === statusDropdown);
+    }
+    // Payment filter
+    if (paymentFilter) {
+      result = result.filter((b: Booking) =>
+        (b.paymentStatus || 'pending') === paymentFilter
+      );
+    }
+    return result;
+  }, [allBookings, statusFilter, searchQuery, businessFilter, statusDropdown, paymentFilter]);
+
+  // Unique businesses for filter dropdown
+  const uniqueBusinesses = useMemo(() => {
+    const names = new Set(
+      (Array.isArray(allBookings) ? allBookings : []).map(
+        (b: Booking) => b.business?.name || b.businessName || 'Unknown'
+      )
+    );
+    return Array.from(names).sort();
+  }, [allBookings]);
+
+  // Summary calculations
+  const summaryData = useMemo(() => {
+    const all = Array.isArray(allBookings) ? allBookings : [];
+    const totalBookings = all.length;
+    const totalValue = all.reduce((sum: number, b: Booking) => {
+      const price = b.service?.price || 0;
+      return sum + price;
+    }, 0);
+    const earnings = totalValue * 0.1;
+    const pendingPayouts = all
+      .filter((b: Booking) => b.paymentStatus !== 'paid_to_business' && b.status === 'completed')
+      .reduce((sum: number, b: Booking) => sum + (b.service?.price || 0), 0);
+    const pendingCount = all.filter(
+      (b: Booking) => b.paymentStatus !== 'paid_to_business' && b.status === 'completed'
+    ).length;
+    return { totalBookings, totalValue, earnings, pendingPayouts, pendingCount };
+  }, [allBookings]);
+
+  // Pagination
+  const totalPages = Math.ceil(filteredBookings.length / itemsPerPage);
+  const paginatedBookings = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredBookings.slice(start, start + itemsPerPage);
+  }, [filteredBookings, currentPage, itemsPerPage]);
+
+  // Declined appointments filtering
+  const filteredDeclined = useMemo(() => {
+    let items = [...(declinedAppointments as DeclinedAppointment[])];
+    if (declinedSearch) {
+      const q = declinedSearch.toLowerCase();
+      items = items.filter((a) =>
+        a.businessName?.toLowerCase().includes(q) ||
+        a.clientName?.toLowerCase().includes(q) ||
+        a.reason?.toLowerCase().includes(q)
+      );
+    }
+    return items;
+  }, [declinedAppointments, declinedSearch]);
+
+  const declinedTotalPages = Math.ceil(filteredDeclined.length / ITEMS_PER_PAGE_OPTIONS[0]);
+  const paginatedDeclined = filteredDeclined.slice(
+    (declinedPage - 1) * ITEMS_PER_PAGE_OPTIONS[0],
+    declinedPage * ITEMS_PER_PAGE_OPTIONS[0]
+  );
+
+  const declinedCount = (declinedAppointments as DeclinedAppointment[]).length;
+
+  // Reset page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, businessFilter, statusDropdown, paymentFilter]);
+
+  // Mutations
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<Booking> }) => {
       const response = await apiClient.put(`/bookings/${id}`, data);
@@ -165,7 +271,6 @@ function BookingsContent() {
 
   const onSubmitEdit = (data: Partial<Booking>) => {
     if (selectedBooking) {
-      // Cast fields
       const formattedData = {
         ...data,
         isRecurring: String(data.isRecurring) === 'true',
@@ -174,192 +279,421 @@ function BookingsContent() {
     }
   };
 
+  const formatBookingDate = (dateStr: string) => {
+    try {
+      const d = new Date(dateStr);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const formatBookingTime = (dateStr: string) => {
+    try {
+      const d = new Date(dateStr);
+      return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  };
+
+  const getInitial = (name?: string) => name?.charAt(0)?.toUpperCase() || '?';
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-[1600px] mx-auto w-full">
+      {/* Page Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">
-            Bookings Management
-            {statusFilter && (
-              <span className="text-xl font-normal text-gray-600 ml-2">
-                - {statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}
-              </span>
-            )}
-          </h1>
-          <p className="text-gray-600 mt-1">
-            {statusFilter 
-              ? `Showing ${bookings.length} ${statusFilter} booking(s) across ${groupedBookings.length} businesses`
-              : `${bookings.length} bookings across ${groupedBookings.length} businesses`
-            }
-          </p>
+          <h3 className="text-xl font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+            Manage all bookings across the platform
+          </h3>
         </div>
-        <Button 
-          variant="secondary" 
+        <button
           onClick={handleRefresh}
           disabled={isRefreshing || isLoading}
+          className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
         >
-          <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </Button>
+          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+          {isRefreshing ? 'Refreshing...' : 'Export Report'}
+        </button>
       </div>
 
-      <div className="space-y-4">
-        {isLoading ? (
-          <div className="text-center py-8 text-gray-500">Loading...</div>
-        ) : groupedBookings.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">No bookings found</div>
-        ) : (
-          groupedBookings.map((group) => (
-            <div key={group.businessId} className="bg-white rounded-lg shadow overflow-hidden">
-              {/* Business Header */}
-              <div 
-                className="bg-orange-50 px-6 py-4 cursor-pointer hover:bg-orange-100 transition-colors flex items-center justify-between"
-                onClick={() => toggleBusiness(group.businessId)}
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-xl font-semibold text-gray-900">{group.businessName}</h3>
-                    <span className="px-3 py-1 text-sm font-medium bg-orange-200 text-orange-800 rounded-full">
-                      {group.bookings.length} booking{group.bookings.length !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  {(group.businessEmail || group.businessPhone) && (
-                    <div className="flex gap-4 mt-1 text-sm text-gray-600">
-                      {group.businessEmail && <span>📧 {group.businessEmail}</span>}
-                      {group.businessPhone && <span>📞 {group.businessPhone}</span>}
-                    </div>
-                  )}
-                </div>
-                <div className="text-gray-500">
-                  {expandedBusinesses.has(group.businessId) ? (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                    </svg>
-                  ) : (
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  )}
-                </div>
-              </div>
-
-              {/* Bookings Table */}
-              {expandedBusinesses.has(group.businessId) && (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Staff</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Payment</th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {group.bookings.map((booking) => (
-                        <tr key={booking.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div>
-                              <p className="text-sm font-medium text-gray-900">
-                                {booking.client?.name || 'N/A'}
-                              </p>
-                              {booking.client?.email && (
-                                <p className="text-xs text-gray-500">{booking.client.email}</p>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {booking.service?.name || 'N/A'}
-                            {booking.service?.price && (
-                              <p className="text-xs text-gray-400">₦{booking.service.price}</p>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">
-                              {booking.staff?.name || 'Any Staff'}
-                            </div>
-                            {booking.staff?.title && (
-                              <div className="text-xs text-gray-500">{booking.staff.title}</div>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(booking.date)}
-                            {booking.notes && (
-                              <div className="mt-1 flex items-center gap-1 group relative">
-                                <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
-                                </svg>
-                                <span className="text-[10px] text-gray-400 italic truncate max-w-[120px]">
-                                  {booking.notes}
-                                </span>
-                                <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block z-10 w-48 p-2 bg-gray-900 text-white text-[10px] rounded shadow-lg whitespace-normal">
-                                  {booking.notes}
-                                </div>
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="flex flex-col gap-1">
-                              <span className={`px-2 py-1 text-xs font-medium rounded-full w-fit ${
-                                booking.status === 'completed' ? 'bg-green-100 text-green-800' :
-                                booking.status === 'confirmed' ? 'bg-blue-100 text-blue-800' :
-                                booking.status === 'cancelled' ? 'bg-red-100 text-red-800' :
-                                'bg-yellow-100 text-yellow-800'
-                              }`}>
-                                {booking.status}
-                              </span>
-                              {booking.isRecurring && (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-700 rounded-full w-fit flex items-center gap-1">
-                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                  </svg>
-                                  {booking.recurrenceInterval || 'Recurring'}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                              booking.paymentStatus === 'paid_to_business' ? 'bg-green-100 text-green-800' :
-                              'bg-yellow-100 text-yellow-800'
-                            }`}>
-                              {booking.paymentStatus || 'pending'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => handleEdit(booking)}
-                                className="text-blue-600 hover:text-blue-900"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                              </button>
-                              <button
-                                onClick={() => handleDelete(booking)}
-                                className="text-red-600 hover:text-red-900"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Total Bookings</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {summaryData.totalBookings}
+              </h4>
             </div>
-          ))
-        )}
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <Calendar className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-green-600">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>16.7% vs last 7 days</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Total Booking Value</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {formatCurrency(summaryData.totalValue)}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <DollarSign className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-green-600">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>18.3% vs last 7 days</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Beautcia Earnings (10%)</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {formatCurrency(summaryData.earnings)}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <DollarSign className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-green-600">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>18.3% vs last 7 days</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Pending Payouts</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {formatCurrency(summaryData.pendingPayouts)}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-[12px] font-semibold text-orange-500">
+            <Clock className="w-3.5 h-3.5" />
+            <span>{summaryData.pendingCount} bookings</span>
+          </div>
+        </div>
       </div>
 
+      {/* Tabs */}
+      <div className="flex items-center gap-1 border-b border-[#d2c4b5]/20">
+        <button
+          onClick={() => setActiveTab('bookings')}
+          className={cn(
+            'px-5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors',
+            activeTab === 'bookings'
+              ? 'border-[#795825] text-[#795825]'
+              : 'border-transparent text-[#5f5e5e] hover:text-[#0b1c30]',
+          )}
+        >
+          All Bookings ({summaryData.totalBookings})
+        </button>
+        <button
+          onClick={() => setActiveTab('declined')}
+          className={cn(
+            'px-5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors',
+            activeTab === 'declined'
+              ? 'border-[#795825] text-[#795825]'
+              : 'border-transparent text-[#5f5e5e] hover:text-[#0b1c30]',
+          )}
+        >
+          Declined ({declinedCount})
+          {declinedCount > 0 && (
+            <span className="ml-2 px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full text-[9px] font-bold">
+              {declinedCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* ─── BOOKINGS TAB ─────────────────────────────────────────────── */}
+      {activeTab === 'bookings' && (
+      <>
+      {/* Filter Bar */}
+      <div className="bg-white p-4 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-wrap items-center gap-4">
+        <div className="flex-1 min-w-[300px] relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5f5e5e]" />
+          <input
+            type="text"
+            placeholder="Search by booking ID, client or business..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#795825] focus:ring-1 focus:ring-[#795825]/20"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={businessFilter}
+            onChange={(e) => setBusinessFilter(e.target.value)}
+            className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
+          >
+            <option value="">All Businesses</option>
+            {uniqueBusinesses.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+          <select
+            value={statusDropdown}
+            onChange={(e) => setStatusDropdown(e.target.value)}
+            className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
+          >
+            <option value="">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value)}
+            className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
+          >
+            <option value="">All Payment Status</option>
+            <option value="pending">Pending</option>
+            <option value="paid">Paid</option>
+            <option value="paid_to_business">Paid to Business</option>
+            <option value="refunded">Refunded</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Bookings Table */}
+      <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow overflow-hidden">
+        <div className="overflow-x-auto">
+          {isLoading ? (
+            <div className="text-center py-12 text-[#5f5e5e]">Loading bookings...</div>
+          ) : paginatedBookings.length === 0 ? (
+            <div className="text-center py-12 text-[#5f5e5e]">No bookings found</div>
+          ) : (
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="text-left border-b border-[#d2c4b5]/10">
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Booking ID</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Client</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Business</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Service</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Staff</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Date & Time</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Amount</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Payment</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d2c4b5]/5">
+                {paginatedBookings.map((booking: Booking) => (
+                  <tr key={booking.id} className="hover:bg-[#B28B53]/5 transition-colors group">
+                    {/* Booking ID */}
+                    <td className="px-6 py-4 text-sm font-bold text-[#0b1c30]">{booking.id?.slice(0, 8) || 'N/A'}</td>
+
+                    {/* Client */}
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-[#eff4ff] flex items-center justify-center flex-shrink-0">
+                          <span className="text-xs font-bold text-[#795825]">{getInitial(booking.client?.name)}</span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-[#0b1c30] leading-none">{booking.client?.name || 'N/A'}</p>
+                          {booking.client?.phoneNumber && (
+                            <p className="text-[11px] text-[#5f5e5e] mt-1">{booking.client.phoneNumber}</p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Business */}
+                    <td className="px-6 py-4 text-sm text-[#5f5e5e]">{booking.business?.name || booking.businessName || 'N/A'}</td>
+
+                    {/* Service */}
+                    <td className="px-6 py-4 text-sm text-[#5f5e5e]">{booking.service?.name || 'N/A'}</td>
+
+                    {/* Staff */}
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        {booking.staff?.name ? (
+                          <>
+                            <div className="w-6 h-6 rounded-full bg-[#e5eeff] flex items-center justify-center flex-shrink-0">
+                              <span className="text-[9px] font-bold text-[#795825]">{getInitial(booking.staff.name)}</span>
+                            </div>
+                            <div>
+                              <p className="text-xs font-medium text-[#0b1c30] leading-none">{booking.staff.name}</p>
+                              {booking.staff.title && (
+                                <p className="text-[10px] text-[#5f5e5e] mt-0.5">{booking.staff.title}</p>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-xs text-[#807568]">Any Staff</span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Date & Time */}
+                    <td className="px-6 py-4 text-sm text-[#5f5e5e]">
+                      <p>{formatBookingDate(booking.date)}</p>
+                      <p className="text-[11px] text-[#807568]">{formatBookingTime(booking.date)}</p>
+                    </td>
+
+                    {/* Amount */}
+                    <td className="px-6 py-4 text-sm font-bold text-[#0b1c30] text-right">
+                      {booking.service?.price ? formatCurrency(booking.service.price) : '—'}
+                    </td>
+
+                    {/* Status */}
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col gap-1">
+                        <span className={cn(
+                          'px-3 py-1 rounded-lg text-[11px] font-bold w-fit',
+                          statusColors[booking.status?.toLowerCase()] || 'bg-gray-100 text-gray-700'
+                        )}>
+                          {booking.status?.toUpperCase()}
+                        </span>
+                        {booking.isRecurring && (
+                          <span className="px-2 py-0.5 text-[9px] font-bold bg-purple-100 text-purple-700 rounded-lg w-fit">
+                            {booking.recurrenceInterval || 'Recurring'}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Payment */}
+                    <td className="px-6 py-4">
+                      <span className={cn(
+                        'px-3 py-1 rounded-lg text-[11px] font-bold',
+                        paymentColors[booking.paymentStatus || 'pending'] || 'bg-orange-100 text-orange-700'
+                      )}>
+                        {(booking.paymentStatus || 'pending').toUpperCase().replace('_', ' ')}
+                      </span>
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => router.push(`/dashboard/bookings/${booking.id}`)}
+                          className="w-7 h-7 rounded flex items-center justify-center text-indigo-600 hover:bg-indigo-50 transition-colors"
+                          title="View Details"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleEdit(booking)}
+                          className="w-7 h-7 rounded flex items-center justify-center text-[#795825] hover:bg-[#795825]/10 transition-colors"
+                          title="Edit"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                        </button>
+                        <button
+                          onClick={() => handleDelete(booking)}
+                          className="w-7 h-7 rounded flex items-center justify-center text-[#ba1a1a] hover:bg-[#ba1a1a]/10 transition-colors"
+                          title="Delete"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Pagination Footer */}
+        <div className="px-6 py-4 flex items-center justify-between border-t border-[#d2c4b5]/10">
+          <p className="text-sm text-[#5f5e5e]">
+            Showing {filteredBookings.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredBookings.length)} of {filteredBookings.length} bookings
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="w-8 h-8 flex items-center justify-center rounded border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff] transition-colors disabled:opacity-40"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+              const page = i + 1;
+              return (
+                <button
+                  key={page}
+                  onClick={() => setCurrentPage(page)}
+                  className={cn(
+                    'w-8 h-8 flex items-center justify-center rounded text-xs font-bold transition-colors',
+                    currentPage === page
+                      ? 'bg-[#795825] text-white'
+                      : 'border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff]'
+                  )}
+                >
+                  {page}
+                </button>
+              );
+            })}
+            {totalPages > 5 && (
+              <>
+                <span className="text-[#5f5e5e]">...</span>
+                <button
+                  onClick={() => setCurrentPage(totalPages)}
+                  className={cn(
+                    'w-8 h-8 flex items-center justify-center rounded text-xs font-bold transition-colors',
+                    currentPage === totalPages
+                      ? 'bg-[#795825] text-white'
+                      : 'border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff]'
+                  )}
+                >
+                  {totalPages}
+                </button>
+              </>
+            )}
+            <button
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="w-8 h-8 flex items-center justify-center rounded border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff] transition-colors disabled:opacity-40"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] text-[#5f5e5e]">Items per page:</span>
+            <select
+              value={itemsPerPage}
+              onChange={(e) => {
+                setItemsPerPage(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded px-2 py-1 text-xs focus:outline-none"
+            >
+              {ITEMS_PER_PAGE_OPTIONS.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Edit Modal */}
       <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Booking" size="lg">
         <form key={selectedBooking?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -404,7 +738,7 @@ function BookingsContent() {
             <Input label="Recurrence End Date" type="date" {...register('recurrenceEndDate')} />
             <Input label="Recurrence Pattern" {...register('recurrencePattern')} placeholder="e.g. every 2 days" />
           </div>
-          
+
           <div className="grid grid-cols-2 gap-4">
             <Input label="Client ID" {...register('clientId')} />
             <Input label="Service ID" {...register('serviceId')} />
@@ -423,13 +757,164 @@ function BookingsContent() {
           </div>
         </form>
       </Modal>
+      </>
+      )}
+
+      {/* ─── DECLINED TAB ─────────────────────────────────────────────── */}
+      {activeTab === 'declined' && (
+        <>
+          {/* Declined Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="bg-red-50 p-2 rounded-lg"><XCircle className="w-5 h-5 text-red-500" /></div>
+                <p className="text-xs text-[#5f5e5e] uppercase font-semibold">Total Declined</p>
+              </div>
+              <p className="text-2xl font-bold text-[#0b1c30]">{declinedCount}</p>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="bg-amber-50 p-2 rounded-lg"><AlertTriangle className="w-5 h-5 text-amber-500" /></div>
+                <p className="text-xs text-[#5f5e5e] uppercase font-semibold">Unique Businesses</p>
+              </div>
+              <p className="text-2xl font-bold text-[#0b1c30]">
+                {new Set((declinedAppointments as DeclinedAppointment[]).map((a) => a.businessId)).size}
+              </p>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="bg-[#795825]/10 p-2 rounded-lg"><Clock className="w-5 h-5 text-[#795825]" /></div>
+                <p className="text-xs text-[#5f5e5e] uppercase font-semibold">Unique Clients</p>
+              </div>
+              <p className="text-2xl font-bold text-[#0b1c30]">
+                {new Set((declinedAppointments as DeclinedAppointment[]).map((a) => a.clientId)).size}
+              </p>
+            </div>
+          </div>
+
+          {/* Declined Search */}
+          <div className="bg-white p-4 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-wrap items-center gap-4">
+            <div className="flex-1 min-w-[250px] relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5f5e5e]" />
+              <input
+                type="text"
+                placeholder="Search by business, client or reason..."
+                value={declinedSearch}
+                onChange={(e) => { setDeclinedSearch(e.target.value); setDeclinedPage(1); }}
+                className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#795825] focus:ring-1 focus:ring-[#795825]/20"
+              />
+            </div>
+            <button
+              onClick={() => refetchDeclined()}
+              className="flex items-center gap-1.5 text-xs text-[#795825] font-semibold hover:underline"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+          </div>
+
+          {/* Declined Table */}
+          <div className="bg-white rounded-xl border border-[#d2c4b5]/10 card-shadow overflow-hidden">
+            <div className="overflow-x-auto">
+              {declinedLoading ? (
+                <div className="text-center py-12 text-[#5f5e5e]">Loading declined appointments...</div>
+              ) : paginatedDeclined.length === 0 ? (
+                <div className="text-center py-12 text-[#5f5e5e]">
+                  <XCircle className="mx-auto h-8 w-8 text-[#d2c4b5] mb-3" />
+                  No declined appointments found
+                </div>
+              ) : (
+                <table className="w-full border-collapse">
+                  <thead>
+                    <tr className="text-left border-b border-[#d2c4b5]/10">
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Date Declined</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Business</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Client</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Original Date</th>
+                      <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#d2c4b5]/5">
+                    {paginatedDeclined.map((appt: DeclinedAppointment) => (
+                      <tr key={appt.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                        <td className="px-6 py-4 text-sm text-[#5f5e5e]">{formatBookingDate(appt.createdAt)}</td>
+                        <td className="px-6 py-4">
+                          <div className="text-sm font-medium text-[#0b1c30]">{appt.businessName}</div>
+                          <div className="text-[11px] text-[#5f5e5e]">{appt.businessEmail}</div>
+                          {appt.businessPhone && (
+                            <div className="text-[11px] text-[#5f5e5e]">{appt.businessPhone}</div>
+                          )}
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="text-sm font-medium text-[#0b1c30]">{appt.clientName}</div>
+                          <div className="text-[11px] text-[#5f5e5e]">{appt.clientEmail}</div>
+                          {appt.clientPhone && (
+                            <div className="text-[11px] text-[#5f5e5e]">{appt.clientPhone}</div>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 text-sm text-[#5f5e5e]">{formatBookingDate(appt.bookingDate)}</td>
+                        <td className="px-6 py-4">
+                          <div className="text-sm text-[#0b1c30] max-w-xs break-words">{appt.reason}</div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Pagination */}
+            {filteredDeclined.length > 0 && (
+              <div className="px-6 py-3 flex justify-between items-center border-t border-[#d2c4b5]/10">
+                <p className="text-xs text-[#5f5e5e]">
+                  Showing {(declinedPage - 1) * ITEMS_PER_PAGE_OPTIONS[0] + 1} to {Math.min(declinedPage * ITEMS_PER_PAGE_OPTIONS[0], filteredDeclined.length)} of {filteredDeclined.length}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setDeclinedPage((p) => Math.max(1, p - 1))}
+                    disabled={declinedPage === 1}
+                    className="w-7 h-7 flex items-center justify-center rounded border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff] disabled:opacity-40"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  {Array.from({ length: Math.min(declinedTotalPages, 5) }, (_, i) => {
+                    let page: number;
+                    if (declinedTotalPages <= 5) page = i + 1;
+                    else if (declinedPage <= 3) page = i + 1;
+                    else if (declinedPage >= declinedTotalPages - 2) page = declinedTotalPages - 4 + i;
+                    else page = declinedPage - 2 + i;
+                    return (
+                      <button
+                        key={page}
+                        onClick={() => setDeclinedPage(page)}
+                        className={cn(
+                          'w-7 h-7 flex items-center justify-center rounded text-xs font-semibold transition-colors',
+                          declinedPage === page ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#eff4ff]',
+                        )}
+                      >
+                        {page}
+                      </button>
+                    );
+                  })}
+                  <button
+                    onClick={() => setDeclinedPage((p) => Math.min(declinedTotalPages, p + 1))}
+                    disabled={declinedPage === declinedTotalPages}
+                    className="w-7 h-7 flex items-center justify-center rounded border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#eff4ff] disabled:opacity-40"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 export default function BookingsPage() {
   return (
-    <Suspense fallback={<div className="text-center py-8 text-gray-500">Loading bookings...</div>}>
+    <Suspense fallback={<div className="text-center py-8 text-[#5f5e5e]">Loading bookings...</div>}>
       <BookingsContent />
     </Suspense>
   );
