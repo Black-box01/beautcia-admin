@@ -8,7 +8,7 @@ import {
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
   TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
-  MessageSquareQuote, Image, Globe
+  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -36,13 +36,41 @@ const secondaryNavigation = [
   { name: 'Vendor Locations', href: '/dashboard/vendor-locations', icon: MapPin },
 ];
 
-// Website content navigation items
-const websiteNavigation = [
-  { name: 'Website Content', href: '/dashboard/website-content', icon: Globe },
-  { name: 'Blog', href: '/dashboard/blog', icon: BookOpen },
-  { name: 'FAQs', href: '/dashboard/faqs', icon: HelpCircle },
-  { name: 'Testimonials', href: '/dashboard/testimonials', icon: MessageSquareQuote },
-  { name: 'Media', href: '/dashboard/media', icon: Image },
+// Website site groups with collapsible children
+const siteGroups = [
+  {
+    name: 'Main Website',
+    icon: Monitor,
+    children: [
+      { name: 'Content', href: '/dashboard/sites/main-website/content' },
+      { name: 'Blog', href: '/dashboard/sites/main-website/blog' },
+      { name: 'FAQs', href: '/dashboard/sites/main-website/faqs' },
+      { name: 'Testimonials', href: '/dashboard/sites/main-website/testimonials' },
+      { name: 'Media', href: '/dashboard/sites/main-website/media' },
+    ],
+  },
+  {
+    name: 'Vendor Landing',
+    icon: Laptop,
+    children: [
+      { name: 'Content', href: '/dashboard/sites/vendor-landing/content' },
+      { name: 'Blog', href: '/dashboard/sites/vendor-landing/blog' },
+      { name: 'FAQs', href: '/dashboard/sites/vendor-landing/faqs' },
+      { name: 'Testimonials', href: '/dashboard/sites/vendor-landing/testimonials' },
+      { name: 'Media', href: '/dashboard/sites/vendor-landing/media' },
+    ],
+  },
+  {
+    name: 'Customer Landing',
+    icon: Smartphone,
+    children: [
+      { name: 'Content', href: '/dashboard/sites/customer-landing/content' },
+      { name: 'Blog', href: '/dashboard/sites/customer-landing/blog' },
+      { name: 'FAQs', href: '/dashboard/sites/customer-landing/faqs' },
+      { name: 'Testimonials', href: '/dashboard/sites/customer-landing/testimonials' },
+      { name: 'Media', href: '/dashboard/sites/customer-landing/media' },
+    ],
+  },
 ];
 
 // Breadcrumb label map
@@ -63,17 +91,35 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/reviews': 'Reviews',
   '/dashboard/support': 'Support',
   '/dashboard/vendor-locations': 'Vendor Locations',
-  '/dashboard/website-content': 'Website Content',
-  '/dashboard/blog': 'Blog Posts',
-  '/dashboard/faqs': 'FAQs',
-  '/dashboard/testimonials': 'Testimonials',
-  '/dashboard/media': 'Media Library',
   '/dashboard/settings': 'Settings',
+  // Site groups
+  '/dashboard/sites': 'Websites',
+  '/dashboard/sites/main-website': 'Main Website',
+  '/dashboard/sites/main-website/content': 'Content',
+  '/dashboard/sites/main-website/blog': 'Blog',
+  '/dashboard/sites/main-website/faqs': 'FAQs',
+  '/dashboard/sites/main-website/testimonials': 'Testimonials',
+  '/dashboard/sites/main-website/media': 'Media',
+  '/dashboard/sites/vendor-landing': 'Vendor Landing',
+  '/dashboard/sites/vendor-landing/content': 'Content',
+  '/dashboard/sites/vendor-landing/blog': 'Blog',
+  '/dashboard/sites/vendor-landing/faqs': 'FAQs',
+  '/dashboard/sites/vendor-landing/testimonials': 'Testimonials',
+  '/dashboard/sites/vendor-landing/media': 'Media',
+  '/dashboard/sites/customer-landing': 'Customer Landing',
+  '/dashboard/sites/customer-landing/content': 'Content',
+  '/dashboard/sites/customer-landing/blog': 'Blog',
+  '/dashboard/sites/customer-landing/faqs': 'FAQs',
+  '/dashboard/sites/customer-landing/testimonials': 'Testimonials',
+  '/dashboard/sites/customer-landing/media': 'Media',
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [expandedSites, setExpandedSites] = useState<Record<string, boolean>>({
+    'Main Website': true,
+  });
   const pathname = usePathname();
   const router = useRouter();
   const { user, token, logout, setAuth, _hasHydrated } = useAuthStore();
@@ -235,28 +281,68 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             );
           })}
 
-          {/* Website Content Navigation */}
+          {/* Website Navigation - Collapsible Site Groups */}
           <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
           {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">Website</p>}
-          {websiteNavigation.map((item) => {
-            const isActive = pathname === item.href;
+          {siteGroups.map((siteGroup) => {
+            const isGroupExpanded = expandedSites[siteGroup.name] ?? false;
+            const isGroupActive = siteGroup.children.some((child) => pathname === child.href);
+            const SiteIcon = siteGroup.icon;
+
             return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg transition-all duration-200 group relative',
-                  isActive
-                    ? 'bg-[#795825] text-white shadow-lg shadow-[#B28B53]/20 scale-95'
-                    : 'text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
-                  isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+              <div key={siteGroup.name}>
+                {/* Site Group Header */}
+                <button
+                  onClick={() => {
+                    if (isCollapsed) return;
+                    setExpandedSites((prev) => ({
+                      ...prev,
+                      [siteGroup.name]: !prev[siteGroup.name],
+                    }));
+                  }}
+                  className={cn(
+                    'flex items-center gap-3 rounded-lg transition-all duration-200 group relative w-full',
+                    isGroupActive
+                      ? 'text-white'
+                      : 'text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
+                    isCollapsed ? 'justify-center px-2 py-3' : 'px-4 py-3'
+                  )}
+                  title={isCollapsed ? siteGroup.name : ''}
+                >
+                  <SiteIcon className={cn("flex-shrink-0 transition-transform duration-200 group-hover:scale-110", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
+                  {!isCollapsed && (
+                    <>
+                      <span className="text-xs font-semibold uppercase tracking-wide flex-1 text-left">{siteGroup.name}</span>
+                      {isGroupExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </>
+                  )}
+                </button>
+
+                {/* Site Group Children */}
+                {!isCollapsed && isGroupExpanded && (
+                  <div className="ml-4 pl-3 border-l border-[#d2c4b5]/10 mt-0.5 mb-1 space-y-0.5">
+                    {siteGroup.children.map((child) => {
+                      const isChildActive = pathname === child.href;
+                      return (
+                        <Link
+                          key={child.href}
+                          href={child.href}
+                          className={cn(
+                            'flex items-center gap-2.5 rounded-lg transition-all duration-200 group relative',
+                            isChildActive
+                              ? 'bg-[#795825] text-white shadow-lg shadow-[#B28B53]/20 scale-95'
+                              : 'text-[#d3e4fe]/60 hover:bg-[#d3e4fe]/10 hover:text-white',
+                            'px-3 py-2'
+                          )}
+                          onClick={() => setSidebarOpen(false)}
+                        >
+                          <span className="text-[11px] font-medium tracking-wide">{child.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
                 )}
-                onClick={() => setSidebarOpen(false)}
-                title={isCollapsed ? item.name : ''}
-              >
-                <item.icon className={cn("flex-shrink-0 transition-transform duration-200 group-hover:scale-110", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
-                {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">{item.name}</span>}
-              </Link>
+              </div>
             );
           })}
         </nav>
