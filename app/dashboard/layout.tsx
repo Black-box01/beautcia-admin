@@ -8,7 +8,7 @@ import {
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
   TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
-  MessageSquareQuote, Image
+  MessageSquareQuote, Image, Globe
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -38,6 +38,7 @@ const secondaryNavigation = [
 
 // Website content navigation items
 const websiteNavigation = [
+  { name: 'Website Content', href: '/dashboard/website-content', icon: Globe },
   { name: 'Blog', href: '/dashboard/blog', icon: BookOpen },
   { name: 'FAQs', href: '/dashboard/faqs', icon: HelpCircle },
   { name: 'Testimonials', href: '/dashboard/testimonials', icon: MessageSquareQuote },
@@ -62,6 +63,7 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/reviews': 'Reviews',
   '/dashboard/support': 'Support',
   '/dashboard/vendor-locations': 'Vendor Locations',
+  '/dashboard/website-content': 'Website Content',
   '/dashboard/blog': 'Blog Posts',
   '/dashboard/faqs': 'FAQs',
   '/dashboard/testimonials': 'Testimonials',
