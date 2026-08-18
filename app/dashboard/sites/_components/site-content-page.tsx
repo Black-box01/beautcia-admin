@@ -62,13 +62,13 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       const res = await apiClient.get('/site-content', { params: { siteId } });
       return res.data.data as {
         settings: Record<string, SiteSettingItem[]>;
-        items: Record<string, ContentItemData[]>;
+        contentItems: Record<string, ContentItemData[]>;
       };
     },
   });
 
   const settings = contentData?.settings || {};
-  const items = contentData?.items || {};
+  const items = contentData?.contentItems || {};
 
   const updateSettingsMutation = useMutation({
     mutationFn: async (data: { settings: { group: string; key: string; value: string }[] }) => {

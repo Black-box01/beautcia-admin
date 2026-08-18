@@ -24,7 +24,7 @@ export default function LoginPage() {
     onSuccess: async (data) => {
       console.log('[Login] Response data:', data);
       const role = data.user.role?.toLowerCase() || '';
-      if (!['admin', 'super_admin'].includes(role)) {
+      if (!['admin', 'super_admin', 'marketer'].includes(role)) {
         setError('Access denied. Admin access required.');
         return;
       }
@@ -37,7 +37,8 @@ export default function LoginPage() {
       await new Promise(resolve => setTimeout(resolve, 100));
       
       console.log('[Login] Redirecting to dashboard');
-      router.push('/dashboard');
+      const defaultRoute = role === 'marketer' ? '/dashboard/sites/main-website/content' : '/dashboard';
+      router.push(defaultRoute);
     },
     onError: (error: unknown) => {
       if (

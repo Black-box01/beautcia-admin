@@ -1,7 +1,10 @@
 'use client';
 
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
+import { useAuthStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { StatsCard } from '@/components/ui/stats-card';
 import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3 } from 'lucide-react';
@@ -81,6 +84,16 @@ const fallbackDisputeItems = [
 ];
 
 export default function DashboardPage() {
+  const { user } = useAuthStore();
+  const router = useRouter();
+  const isMarketer = user?.role?.toLowerCase() === 'marketer';
+
+  useEffect(() => {
+    if (isMarketer) {
+      router.replace('/dashboard/sites/main-website/content');
+    }
+  }, [isMarketer, router]);
+
   const { data: users } = useQuery({
     queryKey: ['users'],
     queryFn: async () => {
@@ -92,6 +105,7 @@ export default function DashboardPage() {
       }
     },
     retry: false,
+    enabled: !isMarketer,
   });
 
   const { data: businesses } = useQuery({
@@ -105,6 +119,7 @@ export default function DashboardPage() {
       }
     },
     retry: false,
+    enabled: !isMarketer,
   });
 
   const { data: bookings } = useQuery({
@@ -118,6 +133,7 @@ export default function DashboardPage() {
       }
     },
     retry: false,
+    enabled: !isMarketer,
   });
 
   // Fetch comprehensive dashboard stats from analytics endpoint
@@ -132,7 +148,10 @@ export default function DashboardPage() {
       }
     },
     retry: false,
+    enabled: !isMarketer,
   });
+
+  if (isMarketer) return null;
 
   // Derive data from API response with fallbacks
   const stats = dashboardStatsResponse;

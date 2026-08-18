@@ -8,7 +8,7 @@ import {
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
   TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
-  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp
+  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp, Eye
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -25,6 +25,7 @@ const primaryNavigation = [
   { name: 'Payments', href: '/dashboard/payments', icon: DollarSign },
   { name: 'Disputes', href: '/dashboard/disputes', icon: Gavel },
   { name: 'Analytics', href: '/dashboard/analytics', icon: TrendingUp },
+  { name: 'Visitor Analytics', href: '/dashboard/visitor-analytics', icon: Eye },
 ];
 
 // Secondary navigation items (existing pages kept accessible)
@@ -47,6 +48,7 @@ const siteGroups = [
       { name: 'FAQs', href: '/dashboard/sites/main-website/faqs' },
       { name: 'Testimonials', href: '/dashboard/sites/main-website/testimonials' },
       { name: 'Media', href: '/dashboard/sites/main-website/media' },
+      { name: 'Analytics', href: '/dashboard/sites/main-website/analytics' },
     ],
   },
   {
@@ -58,6 +60,7 @@ const siteGroups = [
       { name: 'FAQs', href: '/dashboard/sites/vendor-landing/faqs' },
       { name: 'Testimonials', href: '/dashboard/sites/vendor-landing/testimonials' },
       { name: 'Media', href: '/dashboard/sites/vendor-landing/media' },
+      { name: 'Analytics', href: '/dashboard/sites/vendor-landing/analytics' },
     ],
   },
   {
@@ -69,6 +72,7 @@ const siteGroups = [
       { name: 'FAQs', href: '/dashboard/sites/customer-landing/faqs' },
       { name: 'Testimonials', href: '/dashboard/sites/customer-landing/testimonials' },
       { name: 'Media', href: '/dashboard/sites/customer-landing/media' },
+      { name: 'Analytics', href: '/dashboard/sites/customer-landing/analytics' },
     ],
   },
 ];
@@ -83,6 +87,7 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/bookings': 'Bookings',
   '/dashboard/disputes': 'Disputes',
   '/dashboard/analytics': 'Analytics',
+  '/dashboard/visitor-analytics': 'Visitor Analytics',
   '/dashboard/withdrawals': 'Withdrawals',
   '/dashboard/notifications': 'Notifications',
   '/dashboard/reports': 'Reports',
@@ -100,18 +105,21 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/sites/main-website/faqs': 'FAQs',
   '/dashboard/sites/main-website/testimonials': 'Testimonials',
   '/dashboard/sites/main-website/media': 'Media',
+  '/dashboard/sites/main-website/analytics': 'Analytics',
   '/dashboard/sites/vendor-landing': 'Vendor Landing',
   '/dashboard/sites/vendor-landing/content': 'Content',
   '/dashboard/sites/vendor-landing/blog': 'Blog',
   '/dashboard/sites/vendor-landing/faqs': 'FAQs',
   '/dashboard/sites/vendor-landing/testimonials': 'Testimonials',
   '/dashboard/sites/vendor-landing/media': 'Media',
+  '/dashboard/sites/vendor-landing/analytics': 'Analytics',
   '/dashboard/sites/customer-landing': 'Customer Landing',
   '/dashboard/sites/customer-landing/content': 'Content',
   '/dashboard/sites/customer-landing/blog': 'Blog',
   '/dashboard/sites/customer-landing/faqs': 'FAQs',
   '/dashboard/sites/customer-landing/testimonials': 'Testimonials',
   '/dashboard/sites/customer-landing/media': 'Media',
+  '/dashboard/sites/customer-landing/analytics': 'Analytics',
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -127,8 +135,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isAuthorized = useMemo(() => {
     if (!user) return false;
     const role = user.role?.toLowerCase() || '';
-    return role === 'admin' || role === 'super_admin';
+    return role === 'admin' || role === 'super_admin' || role === 'marketer';
   }, [user]);
+
+  const isMarketer = useMemo(() => {
+    return user?.role?.toLowerCase() === 'marketer';
+  }, [user]);
+
+  // Auto-expand all site groups for marketers
+  useEffect(() => {
+    if (isMarketer) {
+      const allExpanded: Record<string, boolean> = {};
+      siteGroups.forEach(g => { allExpanded[g.name] = true; });
+      setExpandedSites(allExpanded);
+    }
+  }, [isMarketer]);
 
   useEffect(() => {
     if (!_hasHydrated || user || !token) {
@@ -144,7 +165,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       .then((res) => {
         const userData = res.data;
         const role = userData.role?.toLowerCase() || '';
-        if (role === 'admin' || role === 'super_admin') {
+        if (role === 'admin' || role === 'super_admin' || role === 'marketer') {
           setAuth(userData, token);
         } else {
           logout();
@@ -231,7 +252,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Primary Navigation */}
         <nav className="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-2 custom-scrollbar">
-          {primaryNavigation.map((item) => {
+          {!isMarketer && primaryNavigation.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link
@@ -257,9 +278,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           })}
 
           {/* Secondary Navigation */}
-          <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
-          {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">More</p>}
-          {secondaryNavigation.map((item) => {
+          {!isMarketer && <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />}
+          {!isMarketer && !isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">More</p>}
+          {!isMarketer && secondaryNavigation.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link
@@ -282,7 +303,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           })}
 
           {/* Website Navigation - Collapsible Site Groups */}
-          <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
+          {!isMarketer && <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />}
+          {isMarketer && <div className={cn("my-1 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />}
           {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">Website</p>}
           {siteGroups.map((siteGroup) => {
             const isGroupExpanded = expandedSites[siteGroup.name] ?? false;
@@ -350,7 +372,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Bottom Section */}
         <div className={cn("px-2 pt-3 border-t border-[#d2c4b5]/10", isCollapsed && '')}>
           {/* Settings */}
-          <Link
+          {!isMarketer && <Link
             href="/dashboard/settings"
             className={cn(
               'flex items-center gap-3 rounded-lg transition-all duration-200 text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
@@ -360,7 +382,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           >
             <Settings className={cn("flex-shrink-0", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
             {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">Settings</span>}
-          </Link>
+          </Link>}
 
           {/* User Profile */}
           <div className={cn("flex items-center gap-3 border-t border-[#d2c4b5]/10 mt-2 pt-2", isCollapsed ? 'justify-center px-2 py-2' : 'px-4 py-2')}>
