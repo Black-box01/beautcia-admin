@@ -7,11 +7,12 @@ import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Lock, Mail } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff } from 'lucide-react';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -24,7 +25,7 @@ export default function LoginPage() {
     onSuccess: async (data) => {
       console.log('[Login] Response data:', data);
       const role = data.user.role?.toLowerCase() || '';
-      if (!['admin', 'super_admin'].includes(role)) {
+      if (!['admin', 'super_admin', 'marketer'].includes(role)) {
         setError('Access denied. Admin access required.');
         return;
       }
@@ -37,7 +38,8 @@ export default function LoginPage() {
       await new Promise(resolve => setTimeout(resolve, 100));
       
       console.log('[Login] Redirecting to dashboard');
-      router.push('/dashboard');
+      const defaultRoute = role === 'marketer' ? '/dashboard/sites/main-website/content' : '/dashboard';
+      router.push(defaultRoute);
     },
     onError: (error: unknown) => {
       if (
@@ -99,13 +101,20 @@ export default function LoginPage() {
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#B28B53]/60" />
               <Input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="pl-10 border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20"
+                className="pl-10 pr-10 border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-[#B28B53]/60 hover:text-[#B28B53] transition-colors"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
             </div>
 
             <Button

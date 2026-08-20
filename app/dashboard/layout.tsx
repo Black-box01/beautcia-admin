@@ -8,7 +8,7 @@ import {
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
   TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
-  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp
+  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp, Eye
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -25,6 +25,7 @@ const primaryNavigation = [
   { name: 'Payments', href: '/dashboard/payments', icon: DollarSign },
   { name: 'Disputes', href: '/dashboard/disputes', icon: Gavel },
   { name: 'Analytics', href: '/dashboard/analytics', icon: TrendingUp },
+  { name: 'Visitor Analytics', href: '/dashboard/visitor-analytics', icon: Eye },
 ];
 
 // Secondary navigation items (existing pages kept accessible)
@@ -46,7 +47,7 @@ const siteGroups = [
       { name: 'Blog', href: '/dashboard/sites/main-website/blog' },
       { name: 'FAQs', href: '/dashboard/sites/main-website/faqs' },
       { name: 'Testimonials', href: '/dashboard/sites/main-website/testimonials' },
-      { name: 'Media', href: '/dashboard/sites/main-website/media' },
+      { name: 'Analytics', href: '/dashboard/sites/main-website/analytics' },
     ],
   },
   {
@@ -57,7 +58,7 @@ const siteGroups = [
       { name: 'Blog', href: '/dashboard/sites/vendor-landing/blog' },
       { name: 'FAQs', href: '/dashboard/sites/vendor-landing/faqs' },
       { name: 'Testimonials', href: '/dashboard/sites/vendor-landing/testimonials' },
-      { name: 'Media', href: '/dashboard/sites/vendor-landing/media' },
+      { name: 'Analytics', href: '/dashboard/sites/vendor-landing/analytics' },
     ],
   },
   {
@@ -68,7 +69,7 @@ const siteGroups = [
       { name: 'Blog', href: '/dashboard/sites/customer-landing/blog' },
       { name: 'FAQs', href: '/dashboard/sites/customer-landing/faqs' },
       { name: 'Testimonials', href: '/dashboard/sites/customer-landing/testimonials' },
-      { name: 'Media', href: '/dashboard/sites/customer-landing/media' },
+      { name: 'Analytics', href: '/dashboard/sites/customer-landing/analytics' },
     ],
   },
 ];
@@ -83,6 +84,7 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/bookings': 'Bookings',
   '/dashboard/disputes': 'Disputes',
   '/dashboard/analytics': 'Analytics',
+  '/dashboard/visitor-analytics': 'Visitor Analytics',
   '/dashboard/withdrawals': 'Withdrawals',
   '/dashboard/notifications': 'Notifications',
   '/dashboard/reports': 'Reports',
@@ -99,19 +101,19 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/sites/main-website/blog': 'Blog',
   '/dashboard/sites/main-website/faqs': 'FAQs',
   '/dashboard/sites/main-website/testimonials': 'Testimonials',
-  '/dashboard/sites/main-website/media': 'Media',
+  '/dashboard/sites/main-website/analytics': 'Analytics',
   '/dashboard/sites/vendor-landing': 'Vendor Landing',
   '/dashboard/sites/vendor-landing/content': 'Content',
   '/dashboard/sites/vendor-landing/blog': 'Blog',
   '/dashboard/sites/vendor-landing/faqs': 'FAQs',
   '/dashboard/sites/vendor-landing/testimonials': 'Testimonials',
-  '/dashboard/sites/vendor-landing/media': 'Media',
+  '/dashboard/sites/vendor-landing/analytics': 'Analytics',
   '/dashboard/sites/customer-landing': 'Customer Landing',
   '/dashboard/sites/customer-landing/content': 'Content',
   '/dashboard/sites/customer-landing/blog': 'Blog',
   '/dashboard/sites/customer-landing/faqs': 'FAQs',
   '/dashboard/sites/customer-landing/testimonials': 'Testimonials',
-  '/dashboard/sites/customer-landing/media': 'Media',
+  '/dashboard/sites/customer-landing/analytics': 'Analytics',
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -119,7 +121,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expandedSites, setExpandedSites] = useState<Record<string, boolean>>({
     'Main Website': true,
+    'Vendor Landing': true,
+    'Customer Landing': true,
   });
+  const [devCreditExpanded, setDevCreditExpanded] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const { user, token, logout, setAuth, _hasHydrated } = useAuthStore();
@@ -127,8 +132,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isAuthorized = useMemo(() => {
     if (!user) return false;
     const role = user.role?.toLowerCase() || '';
-    return role === 'admin' || role === 'super_admin';
+    return role === 'admin' || role === 'super_admin' || role === 'marketer';
   }, [user]);
+
+  const isMarketer = useMemo(() => {
+    return user?.role?.toLowerCase() === 'marketer';
+  }, [user]);
+
+  // Auto-expand all site groups for marketers
+  useEffect(() => {
+    if (isMarketer) {
+      const allExpanded: Record<string, boolean> = {};
+      siteGroups.forEach(g => { allExpanded[g.name] = true; });
+      setExpandedSites(allExpanded);
+    }
+  }, [isMarketer]);
 
   useEffect(() => {
     if (!_hasHydrated || user || !token) {
@@ -144,7 +162,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       .then((res) => {
         const userData = res.data;
         const role = userData.role?.toLowerCase() || '';
-        if (role === 'admin' || role === 'super_admin') {
+        if (role === 'admin' || role === 'super_admin' || role === 'marketer') {
           setAuth(userData, token);
         } else {
           logout();
@@ -231,7 +249,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Primary Navigation */}
         <nav className="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-2 custom-scrollbar">
-          {primaryNavigation.map((item) => {
+          {!isMarketer && primaryNavigation.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link
@@ -257,9 +275,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           })}
 
           {/* Secondary Navigation */}
-          <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
-          {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">More</p>}
-          {secondaryNavigation.map((item) => {
+          {!isMarketer && <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />}
+          {!isMarketer && !isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">More</p>}
+          {!isMarketer && secondaryNavigation.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link
@@ -282,8 +300,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           })}
 
           {/* Website Navigation - Collapsible Site Groups */}
-          <div className={cn("my-3 border-t border-[#d2c4b5]/10", isCollapsed && 'mx-2')} />
-          {!isCollapsed && <p className="px-4 text-[9px] text-[#d3e4fe]/40 uppercase tracking-widest font-bold mb-1">Website</p>}
+          {!isMarketer && <div className={cn("my-3 border-t border-[#d2c4b5]/20", isCollapsed && 'mx-2')} />}
+          {isMarketer && <div className={cn("my-1 border-t border-[#d2c4b5]/20", isCollapsed && 'mx-2')} />}
+          {!isCollapsed && (
+            <div className="px-3 py-2 mb-1 mx-1 rounded-lg bg-[#d3e4fe]/5 border border-[#d3e4fe]/10">
+              <p className="text-[10px] text-[#d3e4fe]/70 uppercase tracking-widest font-bold flex items-center gap-1.5">
+                <Globe size={12} className="text-[#B28B53]" />
+                Website
+              </p>
+            </div>
+          )}
           {siteGroups.map((siteGroup) => {
             const isGroupExpanded = expandedSites[siteGroup.name] ?? false;
             const isGroupActive = siteGroup.children.some((child) => pathname === child.href);
@@ -350,7 +376,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Bottom Section */}
         <div className={cn("px-2 pt-3 border-t border-[#d2c4b5]/10", isCollapsed && '')}>
           {/* Settings */}
-          <Link
+          {!isMarketer && <Link
             href="/dashboard/settings"
             className={cn(
               'flex items-center gap-3 rounded-lg transition-all duration-200 text-[#d3e4fe]/70 hover:bg-[#d3e4fe]/10 hover:text-white',
@@ -360,7 +386,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           >
             <Settings className={cn("flex-shrink-0", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
             {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">Settings</span>}
-          </Link>
+          </Link>}
 
           {/* User Profile */}
           <div className={cn("flex items-center gap-3 border-t border-[#d2c4b5]/10 mt-2 pt-2", isCollapsed ? 'justify-center px-2 py-2' : 'px-4 py-2')}>
@@ -389,6 +415,59 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <LogOut className={cn("flex-shrink-0", isCollapsed ? "w-6 h-6" : "w-5 h-5")} />
             {!isCollapsed && <span className="text-xs font-semibold uppercase tracking-wide">Logout</span>}
           </button>
+
+          {/* Developer Credit */}
+          <div className={cn("border-t border-[#d2c4b5]/10 mt-2 pt-2", isCollapsed ? 'px-1' : 'px-3')}>
+            {!isCollapsed ? (
+              <div className="text-center">
+                <button
+                  onClick={() => setDevCreditExpanded(!devCreditExpanded)}
+                  className="text-xs font-bold text-white hover:text-[#B28B53] transition-colors flex items-center justify-center gap-1 w-full"
+                >
+                  Black-Box Tech
+                  {devCreditExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+                {devCreditExpanded && (
+                  <div className="flex flex-col gap-0.5 mt-1.5 animate-in fade-in duration-200">
+                    <a
+                      href="https://blackboxtech.online"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[10px] text-white/80 hover:text-white underline transition-colors"
+                    >
+                      blackboxtech.online
+                    </a>
+                    <a
+                      href="mailto:info@blackboxtech.online?subject=Inquiry%20from%20Beautcia%20Admin&body=Hello%20Black-Box%20Tech%2C%0A%0AWe%20are%20reaching%20out%20regarding%20a%20project.%20We%20would%20love%20to%20discuss%20how%20you%20can%20help%20us.%0A%0AThank%20you."
+                      className="text-[10px] text-white/80 hover:text-white underline transition-colors"
+                    >
+                      info@blackboxtech.online
+                    </a>
+                    <div className="flex justify-center gap-2">
+                      <a href="tel:+2348050205349" className="text-[10px] text-white/80 hover:text-white underline transition-colors">
+                        +234 805 020 5349
+                      </a>
+                      <a href="tel:+2349024787192" className="text-[10px] text-white/80 hover:text-white underline transition-colors">
+                        +234 902 478 7192
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-center">
+                <a
+                  href="https://blackboxtech.online"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[8px] font-bold text-white hover:text-[#B28B53] transition-colors"
+                  title="Designed and Developed by Black-Box Tech"
+                >
+                  BB
+                </a>
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 

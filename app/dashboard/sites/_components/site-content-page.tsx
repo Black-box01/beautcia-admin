@@ -10,18 +10,19 @@ import { Modal } from '@/components/ui/modal';
 import {
   Save, Plus, Trash2, Edit3, Upload, X,
   Settings, Layout, Star, BarChart3, Image as ImageIcon,
-  Users, Share2, CheckCircle, Loader2
+  Users, Share2, CheckCircle, Loader2, Search, FileText
 } from 'lucide-react';
+import { ICON_OPTIONS, getIconComponent } from './icon-options';
 
 // ─── Tab Definitions ──────────────────────────────────────────────
 const TABS = [
   { id: 'general', label: 'General', icon: Settings },
   { id: 'hero', label: 'Hero', icon: Layout },
+  { id: 'why_beautcia', label: 'Why Beautcia', icon: Star },
   { id: 'features', label: 'Features', icon: Star },
-  { id: 'how_it_works', label: 'How It Works', icon: BarChart3 },
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'showcase', label: 'Showcase', icon: ImageIcon },
-  { id: 'team', label: 'Team', icon: Users },
+  { id: 'about', label: 'About', icon: FileText },
   { id: 'social_footer', label: 'Social & Footer', icon: Share2 },
 ];
 
@@ -62,13 +63,13 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       const res = await apiClient.get('/site-content', { params: { siteId } });
       return res.data.data as {
         settings: Record<string, SiteSettingItem[]>;
-        items: Record<string, ContentItemData[]>;
+        contentItems: Record<string, ContentItemData[]>;
       };
     },
   });
 
   const settings = contentData?.settings || {};
-  const items = contentData?.items || {};
+  const items = contentData?.contentItems || {};
 
   const updateSettingsMutation = useMutation({
     mutationFn: async (data: { settings: { group: string; key: string; value: string }[] }) => {
@@ -164,13 +165,66 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       </div>
 
       <div className="bg-white rounded-xl border border-[#e2dfde] p-6 shadow-sm">
-        {(activeTab === 'general' || activeTab === 'hero') && (
+        {activeTab === 'general' && (
           <SettingsTab
             settings={settings}
             activeTab={activeTab}
             onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
             isSaving={updateSettingsMutation.isPending}
           />
+        )}
+        {activeTab === 'hero' && (
+          <div className="space-y-8">
+            <SettingsTab
+              settings={settings}
+              activeTab={activeTab}
+              onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+              isSaving={updateSettingsMutation.isPending}
+            />
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="hero_features"
+                items={items['hero_features'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'hero_features', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('hero_features')}
+              />
+            </div>
+          </div>
+        )}
+        {activeTab === 'why_beautcia' && (
+          <div className="space-y-8">
+            <SettingsTab
+              settings={settings}
+              activeTab={activeTab}
+              onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+              isSaving={updateSettingsMutation.isPending}
+            />
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="how_it_works"
+                items={items['how_it_works'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'how_it_works', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('how_it_works')}
+              />
+            </div>
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="why_images"
+                items={items['why_images'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'why_images', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('why_images')}
+              />
+            </div>
+          </div>
         )}
         {activeTab === 'social_footer' && (
           <SocialFooterTab
@@ -179,7 +233,81 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
             isSaving={updateSettingsMutation.isPending}
           />
         )}
-        {(activeTab === 'features' || activeTab === 'how_it_works' || activeTab === 'stats' || activeTab === 'showcase' || activeTab === 'team') && (
+        {activeTab === 'features' && (
+          <div className="space-y-8">
+            <SettingsTab
+              settings={settings}
+              activeTab={activeTab}
+              onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+              isSaving={updateSettingsMutation.isPending}
+            />
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="features"
+                items={items['features'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'features', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('features')}
+              />
+            </div>
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="features_banner"
+                items={items['features_banner'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'features_banner', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('features_banner')}
+              />
+            </div>
+          </div>
+        )}
+        {activeTab === 'showcase' && (
+          <div className="space-y-8">
+            <SettingsTab
+              settings={settings}
+              activeTab={activeTab}
+              onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+              isSaving={updateSettingsMutation.isPending}
+            />
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="showcase"
+                items={items['showcase'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'showcase', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('showcase')}
+              />
+            </div>
+          </div>
+        )}
+        {activeTab === 'about' && (
+          <div className="space-y-8">
+            <SettingsTab
+              settings={settings}
+              activeTab={activeTab}
+              onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+              isSaving={updateSettingsMutation.isPending}
+            />
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="about_images"
+                items={items['about_images'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'about_images', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('about_images')}
+              />
+            </div>
+          </div>
+        )}
+        {activeTab === 'stats' && (
           <ContentItemsTab
             section={activeTab}
             items={items[activeTab] || []}
@@ -203,14 +331,24 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
 }
 
 // ─── Section Config ────────────────────────────────────────────────
+type FieldType = 'text' | 'textarea' | 'number' | 'image' | 'icon';
+
 function getSectionConfig(section: string) {
-  const configs: Record<string, { title: string; fields: { key: string; label: string; type: 'text' | 'textarea' | 'number' | 'image' }[] }> = {
+  const configs: Record<string, { title: string; fields: { key: string; label: string; type: FieldType }[] }> = {
+    hero_features: {
+      title: 'Hero Feature',
+      fields: [
+        { key: 'title', label: 'Title', type: 'text' },
+        { key: 'description', label: 'Description', type: 'textarea' },
+        { key: 'icon', label: 'Icon', type: 'icon' },
+      ],
+    },
     features: {
       title: 'Feature',
       fields: [
         { key: 'title', label: 'Title', type: 'text' },
         { key: 'description', label: 'Description', type: 'textarea' },
-        { key: 'icon', label: 'Icon', type: 'text' },
+        { key: 'icon', label: 'Icon', type: 'icon' },
       ],
     },
     how_it_works: {
@@ -232,17 +370,30 @@ function getSectionConfig(section: string) {
     showcase: {
       title: 'Showcase Item',
       fields: [
-        { key: 'imageUrl', label: 'Image URL', type: 'image' },
+        { key: 'imageUrl', label: 'Image', type: 'image' },
         { key: 'label', label: 'Label', type: 'text' },
       ],
     },
-    team: {
-      title: 'Team Member',
+    features_banner: {
+      title: 'Banner Image',
       fields: [
-        { key: 'name', label: 'Name', type: 'text' },
-        { key: 'role', label: 'Role', type: 'text' },
-        { key: 'bio', label: 'Bio', type: 'textarea' },
-        { key: 'imageUrl', label: 'Photo', type: 'image' },
+        { key: 'imageUrl', label: 'Image', type: 'image' },
+        { key: 'alt', label: 'Alt Text', type: 'text' },
+      ],
+    },
+    why_images: {
+      title: 'Image',
+      fields: [
+        { key: 'imageUrl', label: 'Image', type: 'image' },
+        { key: 'alt', label: 'Alt Text', type: 'text' },
+        { key: 'tag', label: 'Overlay Tag (optional)', type: 'text' },
+      ],
+    },
+    about_images: {
+      title: 'About Image',
+      fields: [
+        { key: 'imageUrl', label: 'Image', type: 'image' },
+        { key: 'alt', label: 'Alt Text', type: 'text' },
       ],
     },
   };
@@ -285,10 +436,52 @@ function SettingsTab({ settings, activeTab, onSave, isSaving }: {
       { key: 'businessHours', label: 'Business Hours', type: 'text' },
     ],
     hero: [
+      { key: 'eyebrow', label: 'Eyebrow Text', type: 'text' },
       { key: 'headline', label: 'Headline', type: 'text' },
-      { key: 'subheadline', label: 'Subheadline', type: 'text' },
-      { key: 'ctaText', label: 'CTA Button Text', type: 'text' },
-      { key: 'ctaSubtext', label: 'CTA Subtext', type: 'text' },
+      { key: 'lead', label: 'Lead Paragraph', type: 'textarea' },
+      { key: 'subtitle', label: 'Subtitle / Audience', type: 'textarea' },
+    ],
+    features: [
+      { key: 'title', label: 'Section Title', type: 'text' },
+      { key: 'description', label: 'Section Description', type: 'textarea' },
+    ],
+    why_beautcia: [
+      { key: 'title', label: 'Section Title', type: 'text' },
+      { key: 'description', label: 'Section Description', type: 'textarea' },
+    ],
+    showcase: [
+      { key: 'title', label: 'Section Title', type: 'text' },
+      { key: 'description', label: 'Section Description', type: 'textarea' },
+    ],
+    about: [
+      { key: 'eyebrow', label: 'Eyebrow Text', type: 'text' },
+      { key: 'title', label: 'Section Title', type: 'text' },
+      { key: 'description', label: 'Section Description', type: 'textarea' },
+      { key: 'intro_paragraph', label: 'Introduction Paragraph', type: 'textarea' },
+      { key: 'story_title', label: 'Story Section Title', type: 'text' },
+      { key: 'story_intro', label: 'Story Intro', type: 'textarea' },
+      { key: 'story_paragraph1', label: 'Story Paragraph 1', type: 'textarea' },
+      { key: 'story_paragraph2', label: 'Story Paragraph 2', type: 'textarea' },
+      { key: 'story_paragraph3', label: 'Story Paragraph 3', type: 'textarea' },
+      { key: 'story_paragraph4', label: 'Story Paragraph 4', type: 'textarea' },
+      { key: 'story_highlight', label: 'Story Highlight Text', type: 'textarea' },
+      { key: 'who_title', label: 'Who Section Title', type: 'text' },
+      { key: 'who_description', label: 'Who Section Description', type: 'textarea' },
+      { key: 'for_pro_title', label: 'For Professionals Title', type: 'text' },
+      { key: 'for_pro_description', label: 'For Professionals Description', type: 'textarea' },
+      { key: 'for_clients_title', label: 'For Clients Title', type: 'text' },
+      { key: 'for_clients_description', label: 'For Clients Description', type: 'textarea' },
+      { key: 'different_title', label: 'Different Section Title', type: 'text' },
+      { key: 'different_paragraph1', label: 'Different Paragraph 1', type: 'textarea' },
+      { key: 'different_paragraph2', label: 'Different Paragraph 2', type: 'textarea' },
+      { key: 'different_paragraph3', label: 'Different Paragraph 3', type: 'textarea' },
+      { key: 'based_title', label: 'Based Section Title', type: 'text' },
+      { key: 'based_description', label: 'Based Section Description', type: 'textarea' },
+      { key: 'mission_title', label: 'Mission Title', type: 'text' },
+      { key: 'mission_description', label: 'Mission Description', type: 'textarea' },
+      { key: 'vision_title', label: 'Vision Title', type: 'text' },
+      { key: 'vision_description', label: 'Vision Description', type: 'textarea' },
+      { key: 'closing_text', label: 'Closing Text', type: 'textarea' },
     ],
   };
 
@@ -407,13 +600,14 @@ function ContentItemsTab({ section, items, onCreate, onUpdate, onDelete, isCreat
   onUpdate: (id: string, data: any) => void;
   onDelete: (id: string) => void;
   isCreating: boolean;
-  sectionConfig: { title: string; fields: { key: string; label: string; type: 'text' | 'textarea' | 'number' | 'image' }[] };
+  sectionConfig: { title: string; fields: { key: string; label: string; type: FieldType }[] };
 }) {
   const [editingItem, setEditingItem] = useState<ContentItemData | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [formData, setFormData] = useState<Record<string, any>>({});
   const [uploading, setUploading] = useState(false);
+  const [iconSearch, setIconSearch] = useState('');
 
   const sortedItems = [...items].sort((a, b) => a.order - b.order);
 
@@ -518,7 +712,7 @@ function ContentItemsTab({ section, items, onCreate, onUpdate, onDelete, isCreat
         </div>
       )}
 
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingItem ? `Edit ${sectionConfig.title}` : `Add ${sectionConfig.title}`} size="md">
+      <Modal isOpen={isModalOpen} onClose={() => { setIsModalOpen(false); setIconSearch(''); }} title={editingItem ? `Edit ${sectionConfig.title}` : `Add ${sectionConfig.title}`} size="lg">
         <div className="space-y-4">
           {sectionConfig.fields.map((field) => (
             <div key={field.key}>
@@ -543,6 +737,57 @@ function ContentItemsTab({ section, items, onCreate, onUpdate, onDelete, isCreat
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(field.key, e)} />
                   </label>
                   <Input value={formData[field.key] || ''} onChange={(e) => setFormData({ ...formData, [field.key]: e.target.value })} placeholder="Or paste image URL..." className="mt-2" />
+                </div>
+              ) : field.type === 'icon' ? (
+                <div>
+                  {/* Selected icon preview */}
+                  {formData[field.key] && (() => {
+                    const SelIcon = getIconComponent(formData[field.key]);
+                    return (
+                      <div className="flex items-center gap-2 mb-2 px-3 py-2 bg-[#f8f9ff] border border-[#e2dfde] rounded-lg">
+                        {SelIcon && <SelIcon className="w-5 h-5 text-[#B28B53]" />}
+                        <span className="text-sm font-medium text-[#0b1c30]">{formData[field.key]}</span>
+                        <button onClick={() => setFormData({ ...formData, [field.key]: '' })} className="ml-auto p-1 rounded hover:bg-red-50 text-[#5f5e5e] hover:text-red-500">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  {/* Search */}
+                  <div className="relative mb-2">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5f5e5e]" />
+                    <Input
+                      value={iconSearch}
+                      onChange={(e) => setIconSearch(e.target.value)}
+                      placeholder="Search icons..."
+                      className="pl-9"
+                    />
+                  </div>
+                  {/* Icon grid */}
+                  <div className="grid grid-cols-8 gap-1.5 max-h-48 overflow-y-auto p-1 border border-[#e2dfde] rounded-lg">
+                    {ICON_OPTIONS
+                      .filter((i) => i.name.includes(iconSearch.toLowerCase()))
+                      .map((icon) => {
+                        const Icon = icon.component;
+                        const isSelected = formData[field.key] === icon.name;
+                        return (
+                          <button
+                            key={icon.name}
+                            type="button"
+                            onClick={() => { setFormData({ ...formData, [field.key]: icon.name }); setIconSearch(''); }}
+                            title={icon.name}
+                            className={`flex flex-col items-center justify-center p-1.5 rounded-lg transition-all ${
+                              isSelected
+                                ? 'bg-[#B28B53] text-white ring-2 ring-[#B28B53] ring-offset-1'
+                                : 'hover:bg-[#f0ebe4] text-[#5f5e5e] hover:text-[#B28B53]'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                            <span className="text-[8px] mt-0.5 truncate w-full text-center leading-tight">{icon.name}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
                 </div>
               ) : (
                 <Input value={formData[field.key] || ''} onChange={(e) => setFormData({ ...formData, [field.key]: e.target.value })} />
