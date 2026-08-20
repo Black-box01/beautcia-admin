@@ -53,6 +53,16 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
   const [leadsTotal, setLeadsTotal] = useState(0);
   const [leadsPage, setLeadsPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Compute dateFrom based on selected period
+  const getDateFrom = useCallback((p: 'today' | '7d' | '30d') => {
+    const now = new Date();
+    if (p === 'today') now.setHours(0, 0, 0, 0);
+    else if (p === '7d') now.setDate(now.getDate() - 7);
+    else now.setDate(now.getDate() - 30);
+    return now.toISOString();
+  }, []);
 
   const fetchStats = useCallback(async () => {
     try {
@@ -75,7 +85,8 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
   const fetchVisitors = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get(`/visitor-analytics/visitors?siteId=${siteId}&page=${page}&limit=20`);
+      const dateFrom = getDateFrom(period);
+      const res = await apiClient.get(`/visitor-analytics/visitors?siteId=${siteId}&page=${page}&limit=20&dateFrom=${dateFrom}`);
       if (res.data?.success) {
         setVisitors(res.data.data.visitors);
         setTotalVisitors(res.data.data.total);
@@ -84,11 +95,12 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
       console.error('Failed to fetch visitors:', err);
     }
     setLoading(false);
-  }, [siteId, page]);
+  }, [siteId, page, period, getDateFrom]);
 
   const fetchLeads = useCallback(async () => {
     try {
-      const res = await apiClient.get(`/visitor-analytics/leads?siteId=${siteId}&page=${leadsPage}&limit=20`);
+      const dateFrom = getDateFrom(period);
+      const res = await apiClient.get(`/visitor-analytics/leads?siteId=${siteId}&page=${leadsPage}&limit=20&dateFrom=${dateFrom}`);
       if (res.data?.success) {
         setLeads(res.data.data.leads);
         setLeadsTotal(res.data.data.total);
@@ -96,7 +108,13 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
     } catch (err) {
       console.error('Failed to fetch leads:', err);
     }
-  }, [siteId, leadsPage]);
+  }, [siteId, leadsPage, period, getDateFrom]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([fetchStats(), fetchVisitors(), fetchOnline(), fetchLeads()]);
+    setRefreshing(false);
+  }, [fetchStats, fetchVisitors, fetchOnline, fetchLeads]);
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
   useEffect(() => { fetchVisitors(); }, [fetchVisitors]);
@@ -165,8 +183,8 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
           >
             {PERIOD_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
-          <button onClick={() => { fetchStats(); fetchVisitors(); fetchOnline(); }} className="p-2 rounded-lg border border-[#d2c4b5]/40 hover:bg-gray-50" title="Refresh">
-            <RefreshCw className="w-4 h-4 text-[#795825]" />
+          <button onClick={handleRefresh} disabled={refreshing} className="p-2 rounded-lg border border-[#d2c4b5]/40 hover:bg-gray-50 disabled:opacity-50" title="Refresh">
+            <RefreshCw className={`w-4 h-4 text-[#795825] ${refreshing ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
