@@ -14,17 +14,33 @@ import {
 } from 'lucide-react';
 import { ICON_OPTIONS, getIconComponent } from './icon-options';
 
-// ─── Tab Definitions ──────────────────────────────────────────────
-const TABS = [
-  { id: 'general', label: 'General', icon: Settings },
-  { id: 'hero', label: 'Hero', icon: Layout },
-  { id: 'why_beautcia', label: 'Why Beautcia', icon: Star },
-  { id: 'features', label: 'Features', icon: Star },
-  { id: 'stats', label: 'Stats', icon: BarChart3 },
-  { id: 'showcase', label: 'Showcase', icon: ImageIcon },
-  { id: 'about', label: 'About', icon: FileText },
-  { id: 'social_footer', label: 'Social & Footer', icon: Share2 },
-];
+// ─── Tab Definitions (per-site) ────────────────────────────────────
+const SITE_TAB_CONFIG: Record<string, { id: string; label: string; icon: any }[]> = {
+  main_website: [
+    { id: 'general', label: 'General', icon: Settings },
+    { id: 'hero', label: 'Hero', icon: Layout },
+    { id: 'why_beautcia', label: 'Why Beautcia', icon: Star },
+    { id: 'features', label: 'Features', icon: Star },
+    { id: 'stats', label: 'Stats', icon: BarChart3 },
+    { id: 'showcase', label: 'Showcase', icon: ImageIcon },
+    { id: 'about', label: 'About', icon: FileText },
+    { id: 'social_footer', label: 'Social & Footer', icon: Share2 },
+  ],
+  vendor_landing: [
+    { id: 'hero', label: 'Hero', icon: Layout },
+    { id: 'features', label: 'Features', icon: Star },
+    { id: 'how_it_works', label: 'How It Works', icon: FileText },
+    { id: 'cta', label: 'Start Getting Paid Today', icon: CheckCircle },
+    { id: 'social_footer', label: 'Socials & Footer', icon: Share2 },
+  ],
+  customer_landing: [
+    { id: 'hero', label: 'Hero', icon: Layout },
+    { id: 'why_beautcia', label: 'Why Choose Beautcia', icon: Star },
+    { id: 'how_it_works', label: 'How It Works', icon: FileText },
+    { id: 'cta', label: 'Ready to Look Your Best', icon: CheckCircle },
+    { id: 'social_footer', label: 'Social & Footer', icon: Share2 },
+  ],
+};
 
 // ─── Types ─────────────────────────────────────────────────────────
 interface SiteSettingItem {
@@ -54,7 +70,8 @@ function getSettingValue(settings: Record<string, SiteSettingItem[]>, group: str
 
 // ─── Main Component ────────────────────────────────────────────────
 export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName: string }) {
-  const [activeTab, setActiveTab] = useState('general');
+  const tabs = SITE_TAB_CONFIG[siteId] || SITE_TAB_CONFIG.main_website;
+  const [activeTab, setActiveTab] = useState(tabs[0].id);
   const queryClient = useQueryClient();
 
   const { data: contentData, isLoading } = useQuery({
@@ -144,7 +161,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       </div>
 
       <div className="flex gap-1 mb-6 overflow-x-auto pb-2 border-b border-[#e2dfde]">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
@@ -229,6 +246,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
         {activeTab === 'social_footer' && (
           <SocialFooterTab
             settings={settings}
+            siteId={siteId}
             onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
             isSaving={updateSettingsMutation.isPending}
           />
@@ -250,17 +268,6 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
                 onDelete={(id) => deleteItemMutation.mutate(id)}
                 isCreating={createItemMutation.isPending}
                 sectionConfig={getSectionConfig('features')}
-              />
-            </div>
-            <div className="border-t border-[#e2dfde] pt-6">
-              <ContentItemsTab
-                section="features_banner"
-                items={items['features_banner'] || []}
-                onCreate={(data) => createItemMutation.mutate({ section: 'features_banner', ...data })}
-                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
-                onDelete={(id) => deleteItemMutation.mutate(id)}
-                isCreating={createItemMutation.isPending}
-                sectionConfig={getSectionConfig('features_banner')}
               />
             </div>
           </div>
@@ -318,6 +325,35 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
             sectionConfig={getSectionConfig(activeTab)}
           />
         )}
+        {activeTab === 'how_it_works' && (
+          <div className="space-y-8">
+            <SettingsTab
+              settings={settings}
+              activeTab={activeTab}
+              onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+              isSaving={updateSettingsMutation.isPending}
+            />
+            <div className="border-t border-[#e2dfde] pt-6">
+              <ContentItemsTab
+                section="how_it_works"
+                items={items['how_it_works'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'how_it_works', ...data })}
+                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                onDelete={(id) => deleteItemMutation.mutate(id)}
+                isCreating={createItemMutation.isPending}
+                sectionConfig={getSectionConfig('how_it_works')}
+              />
+            </div>
+          </div>
+        )}
+        {activeTab === 'cta' && (
+          <SettingsTab
+            settings={settings}
+            activeTab={activeTab}
+            onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
+            isSaving={updateSettingsMutation.isPending}
+          />
+        )}
       </div>
 
       {(updateSettingsMutation.isSuccess || createItemMutation.isSuccess || updateItemMutation.isSuccess || deleteItemMutation.isSuccess) && (
@@ -356,7 +392,7 @@ function getSectionConfig(section: string) {
       fields: [
         { key: 'title', label: 'Title', type: 'text' },
         { key: 'description', label: 'Description', type: 'textarea' },
-        { key: 'stepNumber', label: 'Step Number', type: 'number' },
+        { key: 'step', label: 'Step Number', type: 'number' },
       ],
     },
     stats: {
@@ -439,7 +475,7 @@ function SettingsTab({ settings, activeTab, onSave, isSaving }: {
       { key: 'eyebrow', label: 'Eyebrow Text', type: 'text' },
       { key: 'headline', label: 'Headline', type: 'text' },
       { key: 'lead', label: 'Lead Paragraph', type: 'textarea' },
-      { key: 'subtitle', label: 'Subtitle / Audience', type: 'textarea' },
+      { key: 'trust_text', label: 'Trust Badge Text', type: 'text' },
     ],
     features: [
       { key: 'title', label: 'Section Title', type: 'text' },
@@ -483,6 +519,16 @@ function SettingsTab({ settings, activeTab, onSave, isSaving }: {
       { key: 'vision_description', label: 'Vision Description', type: 'textarea' },
       { key: 'closing_text', label: 'Closing Text', type: 'textarea' },
     ],
+    how_it_works: [
+      { key: 'kicker', label: 'Kicker Text', type: 'text' },
+      { key: 'title', label: 'Section Title', type: 'text' },
+      { key: 'subtitle', label: 'Section Subtitle', type: 'textarea' },
+    ],
+    cta: [
+      { key: 'kicker', label: 'CTA Kicker', type: 'text' },
+      { key: 'title', label: 'CTA Title', type: 'textarea' },
+      { key: 'subtitle', label: 'CTA Subtitle', type: 'textarea' },
+    ],
   };
 
   const fields = fieldDefs[activeTab] || [];
@@ -513,8 +559,9 @@ function SettingsTab({ settings, activeTab, onSave, isSaving }: {
 }
 
 // ─── Social & Footer Tab ───────────────────────────────────────────
-function SocialFooterTab({ settings, onSave, isSaving }: {
+function SocialFooterTab({ settings, siteId, onSave, isSaving }: {
   settings: Record<string, SiteSettingItem[]>;
+  siteId: string;
   onSave: (updates: { group: string; key: string; value: string }[]) => void;
   isSaving: boolean;
 }) {
@@ -560,17 +607,26 @@ function SocialFooterTab({ settings, onSave, isSaving }: {
         ))}
       </div>
 
-      <h2 className="text-lg font-bold text-[#0b1c30] mb-4">Call to Action</h2>
-      <div className="space-y-4 max-w-2xl mb-8">
-        <div>
-          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">CTA Headline</label>
-          <Input value={formValues['cta.headline'] || ''} onChange={(e) => setFormValues({ ...formValues, 'cta.headline': e.target.value })} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">CTA Description</label>
-          <Textarea value={formValues['cta.description'] || ''} onChange={(e) => setFormValues({ ...formValues, 'cta.description': e.target.value })} rows={3} />
-        </div>
-      </div>
+      {/* CTA section only shown for main_website; vendor/customer have dedicated CTA tab */}
+      {siteId === 'main_website' && (
+        <>
+          <h2 className="text-lg font-bold text-[#0b1c30] mb-4">Call to Action</h2>
+          <div className="space-y-4 max-w-2xl mb-8">
+            <div>
+              <label className="block text-sm font-medium text-[#5f5e5e] mb-1">CTA Kicker</label>
+              <Input value={formValues['cta.kicker'] || ''} onChange={(e) => setFormValues({ ...formValues, 'cta.kicker': e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-[#5f5e5e] mb-1">CTA Title</label>
+              <Textarea value={formValues['cta.title'] || ''} onChange={(e) => setFormValues({ ...formValues, 'cta.title': e.target.value })} rows={2} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-[#5f5e5e] mb-1">CTA Subtitle</label>
+              <Textarea value={formValues['cta.subtitle'] || ''} onChange={(e) => setFormValues({ ...formValues, 'cta.subtitle': e.target.value })} rows={3} />
+            </div>
+          </div>
+        </>
+      )}
 
       <h2 className="text-lg font-bold text-[#0b1c30] mb-4">Footer</h2>
       <div className="space-y-4 max-w-2xl mb-6">
