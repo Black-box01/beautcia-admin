@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
@@ -93,7 +93,13 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       const res = await apiClient.put(`/site-content/settings?siteId=${siteId}`, data);
       return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['site-content', siteId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['site-content', siteId] });
+    },
+    onError: (error: any) => {
+      console.error('Update settings error:', error);
+      alert(`Failed to save settings: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+    },
   });
 
   const createItemMutation = useMutation({
@@ -101,7 +107,13 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       const res = await apiClient.post(`/site-content/items?siteId=${siteId}`, data);
       return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['site-content', siteId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['site-content', siteId] });
+    },
+    onError: (error: any) => {
+      console.error('Create item error:', error);
+      alert(`Failed to create item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+    },
   });
 
   const updateItemMutation = useMutation({
@@ -109,14 +121,26 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       const res = await apiClient.put(`/site-content/items/${id}`, data);
       return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['site-content', siteId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['site-content', siteId] });
+    },
+    onError: (error: any) => {
+      console.error('Update item error:', error);
+      alert(`Failed to update item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+    },
   });
 
   const deleteItemMutation = useMutation({
     mutationFn: async (id: string) => {
       await apiClient.delete(`/site-content/items/${id}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['site-content', siteId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['site-content', siteId] });
+    },
+    onError: (error: any) => {
+      console.error('Delete item error:', error);
+      alert(`Failed to delete item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+    },
   });
 
   const seedMutation = useMutation({
@@ -188,6 +212,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
             activeTab={activeTab}
             onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
             isSaving={updateSettingsMutation.isPending}
+            siteId={siteId}
           />
         )}
         {activeTab === 'hero' && (
@@ -197,6 +222,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
               activeTab={activeTab}
               onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
               isSaving={updateSettingsMutation.isPending}
+              siteId={siteId}
             />
             <div className="border-t border-[#e2dfde] pt-6">
               <ContentItemsTab
@@ -218,29 +244,33 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
               activeTab={activeTab}
               onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
               isSaving={updateSettingsMutation.isPending}
+              siteId={siteId}
             />
             <div className="border-t border-[#e2dfde] pt-6">
               <ContentItemsTab
-                section="how_it_works"
-                items={items['how_it_works'] || []}
-                onCreate={(data) => createItemMutation.mutate({ section: 'how_it_works', ...data })}
+                section="features"
+                items={items['features'] || []}
+                onCreate={(data) => createItemMutation.mutate({ section: 'features', ...data })}
                 onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
                 onDelete={(id) => deleteItemMutation.mutate(id)}
                 isCreating={createItemMutation.isPending}
-                sectionConfig={getSectionConfig('how_it_works')}
+                sectionConfig={getSectionConfig('features')}
               />
             </div>
-            <div className="border-t border-[#e2dfde] pt-6">
-              <ContentItemsTab
-                section="why_images"
-                items={items['why_images'] || []}
-                onCreate={(data) => createItemMutation.mutate({ section: 'why_images', ...data })}
-                onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
-                onDelete={(id) => deleteItemMutation.mutate(id)}
-                isCreating={createItemMutation.isPending}
-                sectionConfig={getSectionConfig('why_images')}
-              />
-            </div>
+            {/* Only show why_images for vendor_landing */}
+            {siteId === 'vendor_landing' && (
+              <div className="border-t border-[#e2dfde] pt-6">
+                <ContentItemsTab
+                  section="why_images"
+                  items={items['why_images'] || []}
+                  onCreate={(data) => createItemMutation.mutate({ section: 'why_images', ...data })}
+                  onUpdate={(id, data) => updateItemMutation.mutate({ id, data })}
+                  onDelete={(id) => deleteItemMutation.mutate(id)}
+                  isCreating={createItemMutation.isPending}
+                  sectionConfig={getSectionConfig('why_images')}
+                />
+              </div>
+            )}
           </div>
         )}
         {activeTab === 'social_footer' && (
@@ -258,6 +288,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
               activeTab={activeTab}
               onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
               isSaving={updateSettingsMutation.isPending}
+              siteId={siteId}
             />
             <div className="border-t border-[#e2dfde] pt-6">
               <ContentItemsTab
@@ -279,6 +310,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
               activeTab={activeTab}
               onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
               isSaving={updateSettingsMutation.isPending}
+              siteId={siteId}
             />
             <div className="border-t border-[#e2dfde] pt-6">
               <ContentItemsTab
@@ -300,6 +332,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
               activeTab={activeTab}
               onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
               isSaving={updateSettingsMutation.isPending}
+              siteId={siteId}
             />
             <div className="border-t border-[#e2dfde] pt-6">
               <ContentItemsTab
@@ -332,6 +365,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
               activeTab={activeTab}
               onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
               isSaving={updateSettingsMutation.isPending}
+              siteId={siteId}
             />
             <div className="border-t border-[#e2dfde] pt-6">
               <ContentItemsTab
@@ -352,6 +386,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
             activeTab={activeTab}
             onSave={(updates) => updateSettingsMutation.mutate({ settings: updates })}
             isSaving={updateSettingsMutation.isPending}
+            siteId={siteId}
           />
         )}
       </div>
@@ -375,7 +410,6 @@ function getSectionConfig(section: string) {
       title: 'Hero Feature',
       fields: [
         { key: 'title', label: 'Title', type: 'text' },
-        { key: 'description', label: 'Description', type: 'textarea' },
         { key: 'icon', label: 'Icon', type: 'icon' },
       ],
     },
@@ -437,14 +471,22 @@ function getSectionConfig(section: string) {
 }
 
 // ─── Settings Tab ──────────────────────────────────────────────────
-function SettingsTab({ settings, activeTab, onSave, isSaving }: {
+function SettingsTab({ settings, activeTab, onSave, isSaving, siteId }: {
   settings: Record<string, SiteSettingItem[]>;
   activeTab: string;
   onSave: (updates: { group: string; key: string; value: string }[]) => void;
   isSaving: boolean;
+  siteId?: string;
 }) {
   const groupSettings = settings[activeTab] || [];
   const [formValues, setFormValues] = useState<Record<string, string>>({});
+
+  // Create a stable key from the actual setting values to trigger re-sync after save
+  // Memoize to prevent unnecessary recomputation
+  const settingsKey = useMemo(
+    () => groupSettings.map(s => `${s.key}:${s.value}`).join('|'),
+    [groupSettings]
+  );
 
   useEffect(() => {
     const values: Record<string, string> = {};
@@ -452,7 +494,7 @@ function SettingsTab({ settings, activeTab, onSave, isSaving }: {
       values[s.key] = s.value || '';
     }
     setFormValues(values);
-  }, [activeTab, groupSettings.length]);
+  }, [activeTab, settingsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = () => {
     const updates = Object.entries(formValues).map(([key, value]) => ({
@@ -475,7 +517,13 @@ function SettingsTab({ settings, activeTab, onSave, isSaving }: {
       { key: 'eyebrow', label: 'Eyebrow Text', type: 'text' },
       { key: 'headline', label: 'Headline', type: 'text' },
       { key: 'lead', label: 'Lead Paragraph', type: 'textarea' },
-      { key: 'trust_text', label: 'Trust Badge Text', type: 'text' },
+      { key: 'trust_text', label: 'Trust Badge Text', type: 'textarea' },
+      // Only show trust badge details for vendor_landing
+      ...(siteId === 'vendor_landing' ? [
+        { key: 'trust_stars', label: 'Trust Badge Star Rating (1-5)', type: 'text' as const },
+        { key: 'trust_name', label: 'Trust Badge Writer Name', type: 'text' as const },
+        { key: 'trust_image', label: 'Trust Badge Profile Image URL (optional)', type: 'text' as const },
+      ] : []),
     ],
     features: [
       { key: 'title', label: 'Section Title', type: 'text' },
@@ -570,13 +618,21 @@ function SocialFooterTab({ settings, siteId, onSave, isSaving }: {
   const ctaSettings = settings['cta'] || [];
   const [formValues, setFormValues] = useState<Record<string, string>>({});
 
+  // Create a stable key from the actual setting values to trigger re-sync after save
+  // Memoize to prevent unnecessary recomputation
+  const settingsKey = useMemo(
+    () => [...socialSettings, ...footerSettings, ...ctaSettings]
+      .map(s => `${s.group}.${s.key}:${s.value}`).join('|'),
+    [socialSettings, footerSettings, ctaSettings]
+  );
+
   useEffect(() => {
     const values: Record<string, string> = {};
     for (const s of [...socialSettings, ...footerSettings, ...ctaSettings]) {
       values[`${s.group}.${s.key}`] = s.value || '';
     }
     setFormValues(values);
-  }, [socialSettings.length, footerSettings.length, ctaSettings.length]);
+  }, [settingsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = () => {
     const updates = Object.entries(formValues).map(([compoundKey, value]) => {
