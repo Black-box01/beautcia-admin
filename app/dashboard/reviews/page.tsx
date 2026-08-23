@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { RefreshCw } from 'lucide-react';
 import {
   Star, MessageSquare, TrendingUp, Building2, Search, Edit, Trash2,
@@ -43,6 +44,7 @@ export default function ReviewsPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<Review | null>(null);
 
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm();
@@ -172,10 +174,8 @@ export default function ReviewsPage() {
     setIsEditModalOpen(true);
   };
 
-  const handleDelete = async (review: Review) => {
-    if (confirm('Are you sure you want to delete this review?')) {
-      deleteMutation.mutate(review.id);
-    }
+  const handleDelete = (review: Review) => {
+    setDeleteConfirm(review);
   };
 
   const onUpdateSubmit = (data: any) => {
@@ -510,6 +510,19 @@ export default function ReviewsPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Review"
+        message="Are you sure you want to delete this review? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

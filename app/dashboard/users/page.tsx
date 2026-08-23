@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDate, formatCurrency, cn } from '@/lib/utils';
 import {
   Users, UserCheck, Building2, Shield, ShieldCheck,
@@ -79,6 +80,7 @@ export default function UsersPage() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [userReferrals, setUserReferrals] = useState<any[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<User | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [verifiedFilter, setVerifiedFilter] = useState('');
@@ -263,10 +265,8 @@ export default function UsersPage() {
 
   const copyReferralCode = (code: string) => navigator.clipboard.writeText(code);
 
-  const handleDelete = async (user: User) => {
-    if (confirm(`Are you sure you want to delete ${user.name}?`)) {
-      deleteMutation.mutate(user.id);
-    }
+  const handleDelete = (user: User) => {
+    setDeleteConfirm(user);
   };
 
   const onSubmitCreate = (data: Partial<User>) => {
@@ -709,6 +709,19 @@ export default function UsersPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete User"
+        message={`Are you sure you want to delete ${deleteConfirm?.name}? This action cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

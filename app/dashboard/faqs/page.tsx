@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { FaqModal } from './faq-modal';
 import { 
@@ -226,35 +226,18 @@ export default function FaqsPage() {
         title={editingFaq ? 'Edit FAQ' : 'Add New FAQ'}
       />
 
-      {/* Delete Confirmation Modal */}
-      <Modal
+      {/* Delete Confirmation */}
+      <ConfirmDialog
         isOpen={!!deleteId}
         onClose={() => setDeleteId(null)}
+        onConfirm={() => deleteId && deleteMutation.mutate(deleteId)}
         title="Delete FAQ"
-        size="sm"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            Are you sure you want to delete this FAQ? This action cannot be undone.
-          </p>
-          <div className="flex gap-3 justify-end">
-            <Button
-              variant="outline"
-              onClick={() => setDeleteId(null)}
-              className="border-[#d2c4b5]/50 text-gray-700 hover:bg-gray-50"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={() => deleteId && deleteMutation.mutate(deleteId)}
-              disabled={deleteMutation.isPending}
-              className="bg-red-500 hover:bg-red-600 text-white"
-            >
-              {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        message="Are you sure you want to delete this FAQ? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

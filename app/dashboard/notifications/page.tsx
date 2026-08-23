@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useForm } from 'react-hook-form';
+import { AlertDialog } from '@/components/ui/confirm-dialog';
 import {
   Bell, Send, Users, UserCheck, AlertCircle, CheckCircle, Loader2, Mail, UserX, Search,
 } from 'lucide-react';
@@ -219,43 +220,21 @@ export default function NotificationsPage() {
 
   const renderResult = (result: any, type: 'push' | 'email') => {
     if (!result) return null;
+    const isSuccess = result.success;
+    const title = isSuccess
+      ? `${type === 'push' ? 'Notification' : 'Email'} Sent Successfully`
+      : 'Failed to Send';
+    const message = result.message + (isSuccess && result.results
+      ? ` (Targeted: ${result.totalTargeted}, Successful: ${result.successCount}, Failed: ${result.errorCount})`
+      : '');
     return (
-      <div className={cn(
-        'rounded-xl border p-6',
-        result.success ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
-      )}>
-        <div className="flex items-start gap-3">
-          {result.success ? (
-            <CheckCircle className="w-6 h-6 text-green-600 flex-shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
-          )}
-          <div className="flex-1">
-            <h3 className={cn('text-base font-bold', result.success ? 'text-green-900' : 'text-red-900')}>
-              {result.success ? `${type === 'push' ? 'Notification' : 'Email'} Sent Successfully` : 'Failed to Send'}
-            </h3>
-            <p className={cn('text-sm mt-1', result.success ? 'text-green-700' : 'text-red-700')}>
-              {result.message}
-            </p>
-            {result.success && result.results && (
-              <div className="grid grid-cols-3 gap-3 mt-4">
-                <div className="bg-white rounded-lg p-3 border border-green-100">
-                  <p className="text-xs text-[#807568]">Total Targeted</p>
-                  <p className="text-lg font-bold text-[#0b1c30]">{result.totalTargeted}</p>
-                </div>
-                <div className="bg-white rounded-lg p-3 border border-green-100">
-                  <p className="text-xs text-[#807568]">Successful</p>
-                  <p className="text-lg font-bold text-green-600">{result.successCount}</p>
-                </div>
-                <div className="bg-white rounded-lg p-3 border border-green-100">
-                  <p className="text-xs text-[#807568]">Failed</p>
-                  <p className="text-lg font-bold text-red-600">{result.errorCount}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <AlertDialog
+        isOpen={!!result}
+        onClose={() => type === 'push' ? setPushResult(null) : setEmailResult(null)}
+        title={title}
+        message={message}
+        variant={isSuccess ? 'success' : 'error'}
+      />
     );
   };
 

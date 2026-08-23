@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import {
   Sparkles, CheckCircle2, PauseCircle, LayoutGrid, Wallet, Search,
@@ -87,6 +88,7 @@ export default function ServicesPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [deleteConfirm, setDeleteConfirm] = useState<Service | null>(null);
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm<Partial<Service>>();
 
@@ -177,9 +179,7 @@ export default function ServicesPage() {
   };
 
   const handleDelete = (service: Service) => {
-    if (confirm(`Are you sure you want to delete "${service.name}"?`)) {
-      deleteMutation.mutate(service.id);
-    }
+    setDeleteConfirm(service);
   };
 
   const onSubmitEdit = (data: Partial<Service>) => {
@@ -476,6 +476,19 @@ export default function ServicesPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Service"
+        message={`Are you sure you want to delete "${deleteConfirm?.name}"? This action cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

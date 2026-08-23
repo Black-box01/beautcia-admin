@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
@@ -91,6 +92,7 @@ function BookingsContent() {
   const [paymentFilter, setPaymentFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [deleteConfirm, setDeleteConfirm] = useState<Booking | null>(null);
   const [activeTab, setActiveTab] = useState<'bookings' | 'declined'>('bookings');
   const [declinedSearch, setDeclinedSearch] = useState('');
   const [declinedPage, setDeclinedPage] = useState(1);
@@ -263,10 +265,8 @@ function BookingsContent() {
     setIsEditModalOpen(true);
   };
 
-  const handleDelete = async (booking: Booking) => {
-    if (confirm('Are you sure you want to delete this booking?')) {
-      deleteMutation.mutate(booking.id);
-    }
+  const handleDelete = (booking: Booking) => {
+    setDeleteConfirm(booking);
   };
 
   const onSubmitEdit = (data: Partial<Booking>) => {
@@ -908,6 +908,19 @@ function BookingsContent() {
           </div>
         </>
       )}
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Booking"
+        message="Are you sure you want to delete this booking? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

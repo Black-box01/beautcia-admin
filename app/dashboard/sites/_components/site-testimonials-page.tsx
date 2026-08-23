@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { TestimonialModal } from './testimonial-modal';
 import { 
@@ -151,15 +151,17 @@ export function SiteTestimonialsPage({ siteId, siteName }: { siteId: string; sit
 
       <TestimonialModal isOpen={modalOpen} onClose={() => { setModalOpen(false); setEditingTestimonial(null); }} onSave={handleSave} initialData={editingTestimonial ? { name: editingTestimonial.name, role: editingTestimonial.role, avatar: editingTestimonial.avatar, rating: editingTestimonial.rating, quote: editingTestimonial.quote, order: editingTestimonial.order, isActive: editingTestimonial.isActive } : undefined} isSaving={createMutation.isPending || updateMutation.isPending} title={editingTestimonial ? 'Edit Testimonial' : 'Add New Testimonial'} />
 
-      <Modal isOpen={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Testimonial" size="sm">
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">Are you sure you want to delete this testimonial? This action cannot be undone.</p>
-          <div className="flex gap-3 justify-end">
-            <Button variant="outline" onClick={() => setDeleteId(null)} className="border-[#d2c4b5]/50 text-gray-700 hover:bg-gray-50">Cancel</Button>
-            <Button onClick={() => deleteId && deleteMutation.mutate(deleteId)} disabled={deleteMutation.isPending} className="bg-red-500 hover:bg-red-600 text-white">{deleteMutation.isPending ? 'Deleting...' : 'Delete'}</Button>
-          </div>
-        </div>
-      </Modal>
+      <ConfirmDialog
+        isOpen={!!deleteId}
+        onClose={() => setDeleteId(null)}
+        onConfirm={() => deleteId && deleteMutation.mutate(deleteId)}
+        title="Delete Testimonial"
+        message="Are you sure you want to delete this testimonial? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select } from '@/components/ui/select';
 import { cn, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -29,6 +30,7 @@ export default function SupportPage() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState<SupportMessage | null>(null);
   const [convPage, setConvPage] = useState(1);
   const queryClient = useQueryClient();
   const { user: adminUser } = useAuthStore();
@@ -178,9 +180,7 @@ export default function SupportPage() {
   };
 
   const handleDelete = (message: SupportMessage) => {
-    if (confirm('Delete this support message?')) {
-      deleteMutation.mutate(message.id);
-    }
+    setDeleteConfirm(message);
   };
 
   const handlePriorityChange = (priority: string) => {
@@ -507,6 +507,19 @@ export default function SupportPage() {
           </div>
         )}
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Message"
+        message="Are you sure you want to delete this support message? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

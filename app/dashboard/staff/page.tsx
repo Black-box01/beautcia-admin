@@ -8,11 +8,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn, formatDate } from '@/lib/utils';
 import { RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
-  Users, UserCheck, UserX, Star, Building2, Search, Edit, Trash2, ChevronLeft, ChevronRight,
+  Users, UserCheck, UserX, Star, Building2, Search, Edit, Trash2, ChevronLeft, ChevronRight, Plus,
 } from 'lucide-react';
 
 interface Staff {
@@ -46,17 +47,23 @@ export default function StaffPage() {
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<Staff | null>(null);
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm<Partial<Staff>>();
 
   useEffect(() => {
-    if (isEditModalOpen && selectedStaff) {
-      reset({
-        ...selectedStaff,
-        isAvailable: String(selectedStaff.isAvailable) as any,
-      });
+    if (isEditModalOpen) {
+      if (selectedStaff) {
+        reset({
+          ...selectedStaff,
+          isAvailable: String(selectedStaff.isAvailable) as any,
+        });
+      } else {
+        reset({ name: '', title: '', specialization: '', experience: '', rating: 0, reviewCount: 0, isAvailable: 'true' as any, businessId: '', profileImageUrl: '' });
+      }
     }
   }, [isEditModalOpen, selectedStaff, reset]);
 
@@ -68,14 +75,19 @@ export default function StaffPage() {
     },
   });
 
+  const { data: allBusinesses = [] } = useQuery({
+    queryKey: ['businesses-for-staff'],
+    queryFn: async () => {
+      const response = await apiClient.get('/businesses');
+      return response.data;
+    },
+  });
+
   const businesses = useMemo(() => {
-    const map = new Map<string, string>();
-    staff.forEach((s: Staff) => {
-      const name = s.business?.name || s.businessName || 'Unknown';
-      map.set(s.businessId, name);
-    });
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [staff]);
+    return (allBusinesses || [])
+      .map((b: any) => ({ id: b.id, name: b.name }))
+      .sort((a: any, b: any) => a.name.localeCompare(b.name));
+  }, [allBusinesses]);
 
   const filtered = useMemo(() => {
     let result = [...staff];
@@ -135,6 +147,21 @@ export default function StaffPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['staff-admin'] });
       setIsEditModalOpen(false);
+      setIsCreating(false);
+      setSelectedStaff(null);
+      reset();
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async ({ businessId, data }: { businessId: string; data: Partial<Staff> }) => {
+      const response = await apiClient.post(`/staff/business/${businessId}`, data);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['staff-admin'] });
+      setIsEditModalOpen(false);
+      setIsCreating(false);
       setSelectedStaff(null);
       reset();
     },
@@ -151,23 +178,33 @@ export default function StaffPage() {
 
   const handleEdit = (staffMember: Staff) => {
     setSelectedStaff(staffMember);
+    setIsCreating(false);
     setIsEditModalOpen(true);
   };
 
-  const handleDelete = async (staffMember: Staff) => {
-    if (confirm(`Are you sure you want to delete ${staffMember.name}?`)) {
-      deleteMutation.mutate(staffMember.id);
-    }
+  const handleCreate = () => {
+    setSelectedStaff(null);
+    setIsCreating(true);
+    setIsEditModalOpen(true);
   };
 
-  const onSubmitEdit = (data: Partial<Staff>) => {
-    if (selectedStaff) {
-      const formattedData = {
-        ...data,
-        isAvailable: String(data.isAvailable) === 'true',
-        rating: data.rating ? parseFloat(data.rating as any) : 0,
-        reviewCount: data.reviewCount ? parseInt(data.reviewCount as any, 10) : 0,
-      };
+  const handleDelete = (staffMember: Staff) => {
+    setDeleteConfirm(staffMember);
+  };
+
+  const onSubmitForm = (data: Partial<Staff>) => {
+    const formattedData = {
+      ...data,
+      isAvailable: String(data.isAvailable) === 'true',
+      rating: data.rating ? parseFloat(data.rating as any) : 0,
+      reviewCount: data.reviewCount ? parseInt(data.reviewCount as any, 10) : 0,
+    };
+
+    if (isCreating) {
+      const businessId = data.businessId;
+      if (!businessId) return;
+      createMutation.mutate({ businessId, data: formattedData });
+    } else if (selectedStaff) {
       updateMutation.mutate({ id: selectedStaff.id, data: formattedData });
     }
   };
@@ -217,14 +254,23 @@ export default function StaffPage() {
             Manage staff across all vendors — {stats.total} staff across {stats.uniqueBusinesses} businesses
           </p>
         </div>
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing || isLoading}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleCreate}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-colors shadow-md"
+          >
+            <Plus className="w-4 h-4" />
+            Add Staff Member
+          </button>
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing || isLoading}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
+            {isRefreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -264,7 +310,7 @@ export default function StaffPage() {
               className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] max-w-[200px]"
             >
               <option value="">All Businesses</option>
-              {businesses.map((b) => (
+              {businesses.map((b: any) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
             </select>
@@ -494,13 +540,35 @@ export default function StaffPage() {
         </div>
       </div>
 
-      {/* Edit Modal */}
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Staff Member" size="lg">
-        <form key={selectedStaff?.id} onSubmit={handleSubmit(onSubmitEdit)} className="space-y-4">
+      {/* Create / Edit Modal */}
+      <Modal
+        isOpen={isEditModalOpen}
+        onClose={() => { setIsEditModalOpen(false); setIsCreating(false); setSelectedStaff(null); }}
+        title={isCreating ? 'Add New Staff Member' : 'Edit Staff Member'}
+        size="lg"
+      >
+        <form key={isCreating ? 'create' : selectedStaff?.id} onSubmit={handleSubmit(onSubmitForm)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Input label="Name" {...register('name')} placeholder="Enter name" />
             <Input label="Title" {...register('title')} placeholder="Enter title" />
             <Input label="Specialization" {...register('specialization')} placeholder="Enter specialization" />
+            {isCreating ? (
+              <Select
+                label="Business"
+                {...register('businessId')}
+                options={[
+                  { value: '', label: 'Select a business' },
+                  ...businesses.map((b: any) => ({ value: b.id, label: b.name })),
+                ]}
+              />
+            ) : (
+              <Select
+                label="Business"
+                {...register('businessId')}
+                disabled
+                options={businesses.map((b: any) => ({ value: b.id, label: b.name }))}
+              />
+            )}
             <Select
               label="Availability"
               {...register('isAvailable')}
@@ -511,21 +579,34 @@ export default function StaffPage() {
             />
             <Input label="Rating" type="number" step="0.1" max="5" min="0" {...register('rating')} />
             <Input label="Review Count" type="number" {...register('reviewCount')} />
-            <Input label="Business ID" {...register('businessId')} />
-            <Input label="User ID" {...register('userId')} />
             <Input label="Profile Image URL" {...register('profileImageUrl')} />
           </div>
           <Textarea label="Experience" {...register('experience')} placeholder="Enter experience details" />
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setIsEditModalOpen(false); setIsCreating(false); setSelectedStaff(null); }}>
               Cancel
             </Button>
-            <Button type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? 'Updating...' : 'Update Staff'}
+            <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
+              {isCreating
+                ? (createMutation.isPending ? 'Adding...' : 'Add Staff')
+                : (updateMutation.isPending ? 'Updating...' : 'Update Staff')}
             </Button>
           </div>
         </form>
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Staff Member"
+        message={`Are you sure you want to delete ${deleteConfirm?.name}? This action cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

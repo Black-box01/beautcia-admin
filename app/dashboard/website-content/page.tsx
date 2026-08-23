@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog, AlertDialog } from '@/components/ui/confirm-dialog';
 import {
   Globe, Save, Plus, Trash2, Edit3, Upload, X,
   Settings, Layout, Star, BarChart3, Image as ImageIcon,
@@ -59,6 +60,8 @@ function getSettingValue(
 export default function WebsiteContentPage() {
   const [activeTab, setActiveTab] = useState('general');
   const queryClient = useQueryClient();
+
+  const [seedSuccess, setSeedSuccess] = useState(false);
 
   // Fetch all content
   const { data: contentData, isLoading } = useQuery({
@@ -114,7 +117,10 @@ export default function WebsiteContentPage() {
       const res = await apiClient.post('/site-content/seed');
       return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['site-content'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['site-content'] });
+      setSeedSuccess(true);
+    },
   });
 
   if (isLoading) {
@@ -204,12 +210,27 @@ export default function WebsiteContentPage() {
       </div>
 
       {/* Save notification */}
-      {(updateSettingsMutation.isSuccess || createItemMutation.isSuccess || updateItemMutation.isSuccess || deleteItemMutation.isSuccess) && (
-        <div className="fixed bottom-6 right-6 bg-green-600 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 z-50 animate-in fade-in slide-in-from-bottom-4">
-          <CheckCircle className="w-5 h-5" />
-          Changes saved successfully
-        </div>
-      )}
+      <AlertDialog
+        isOpen={updateSettingsMutation.isSuccess || createItemMutation.isSuccess || updateItemMutation.isSuccess || deleteItemMutation.isSuccess}
+        onClose={() => {
+          updateSettingsMutation.reset();
+          createItemMutation.reset();
+          updateItemMutation.reset();
+          deleteItemMutation.reset();
+        }}
+        title="Success"
+        message="Changes saved successfully"
+        variant="success"
+      />
+
+      {/* Seed success */}
+      <AlertDialog
+        isOpen={seedSuccess}
+        onClose={() => setSeedSuccess(false)}
+        title="Success"
+        message="Default content loaded successfully"
+        variant="success"
+      />
     </div>
   );
 }
@@ -671,32 +692,19 @@ function ContentItemsTab({
         </div>
       </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <Modal
+      {/* Delete Confirmation */}
+      <ConfirmDialog
         isOpen={!!deleteId}
         onClose={() => setDeleteId(null)}
+        onConfirm={() => {
+          if (deleteId) onDelete(deleteId);
+          setDeleteId(null);
+        }}
         title="Delete Item"
-        size="sm"
-      >
-        <p className="text-sm text-[#5f5e5e] mb-6">
-          Are you sure you want to delete this item? This action cannot be undone.
-        </p>
-        <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteId(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              if (deleteId) onDelete(deleteId);
-              setDeleteId(null);
-            }}
-          >
-            <Trash2 className="w-4 h-4 mr-2" />
-            Delete
-          </Button>
-        </div>
-      </Modal>
+        message="Are you sure you want to delete this item? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+      />
     </div>
   );
 }

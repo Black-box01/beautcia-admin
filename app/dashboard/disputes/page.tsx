@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Gavel, Clock, CheckCircle, CheckCircle2, AlertTriangle, Filter, Search,
   XCircle, ChevronLeft, ChevronRight, RefreshCw,
@@ -70,6 +71,7 @@ export default function DisputesPage() {
   const [reportStatusFilter, setReportStatusFilter] = useState('all');
   const [disputePage, setDisputePage] = useState(1);
   const [reportPage, setReportPage] = useState(1);
+  const [resolveConfirm, setResolveConfirm] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -469,11 +471,7 @@ export default function DisputesPage() {
                         <td className="px-6 py-4">
                           {report.status === 'pending' && (
                             <button
-                              onClick={() => {
-                                if (confirm('Are you sure you want to resolve this report?')) {
-                                  resolveMutation.mutate(report.id);
-                                }
-                              }}
+                              onClick={() => setResolveConfirm(report.id)}
                               disabled={resolveMutation.isPending}
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition-colors text-xs font-bold disabled:opacity-50"
                             >
@@ -534,6 +532,19 @@ export default function DisputesPage() {
           </div>
         </>
       )}
+
+      {/* Resolve Confirmation */}
+      <ConfirmDialog
+        isOpen={!!resolveConfirm}
+        onClose={() => setResolveConfirm(null)}
+        onConfirm={() => { if (resolveConfirm) { resolveMutation.mutate(resolveConfirm); setResolveConfirm(null); } }}
+        title="Resolve Report"
+        message="Are you sure you want to resolve this report?"
+        confirmLabel="Resolve"
+        variant="success"
+        isPending={resolveMutation.isPending}
+        pendingLabel="Resolving..."
+      />
     </div>
   );
 }

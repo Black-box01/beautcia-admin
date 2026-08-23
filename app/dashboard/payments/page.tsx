@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import {
   Wallet,
@@ -128,6 +129,7 @@ export default function PaymentsPage() {
   const [payoutSearch, setPayoutSearch] = useState('');
   const [payoutStatusFilter, setPayoutStatusFilter] = useState('');
   const [payoutPage, setPayoutPage] = useState(1);
+  const [actionConfirm, setActionConfirm] = useState<{ type: 'approve' | 'decline'; withdrawal: Withdrawal } | null>(null);
 
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm<WithdrawalFormValues>();
@@ -215,16 +217,12 @@ export default function PaymentsPage() {
 
   const handleApprove = (w: Withdrawal) => {
     if (!isSuperAdmin) return;
-    if (confirm(`Approve withdrawal of ${formatNaira(w.amount)} to ${w.accountName}?`)) {
-      approveMutation.mutate(w.id);
-    }
+    setActionConfirm({ type: 'approve', withdrawal: w });
   };
 
   const handleDecline = (w: Withdrawal) => {
     if (!isSuperAdmin) return;
-    if (confirm(`Decline withdrawal of ${formatNaira(w.amount)}?`)) {
-      declineMutation.mutate(w.id);
-    }
+    setActionConfirm({ type: 'decline', withdrawal: w });
   };
 
   // ─── Computed Metrics ───────────────────────────────────────────────────
@@ -898,6 +896,29 @@ export default function PaymentsPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Action Confirmation */}
+      <ConfirmDialog
+        isOpen={!!actionConfirm}
+        onClose={() => setActionConfirm(null)}
+        onConfirm={() => {
+          if (actionConfirm) {
+            if (actionConfirm.type === 'approve') approveMutation.mutate(actionConfirm.withdrawal.id);
+            else declineMutation.mutate(actionConfirm.withdrawal.id);
+            setActionConfirm(null);
+          }
+        }}
+        title={actionConfirm?.type === 'approve' ? 'Approve Withdrawal' : 'Decline Withdrawal'}
+        message={
+          actionConfirm?.type === 'approve'
+            ? `Approve withdrawal of ${formatNaira(actionConfirm.withdrawal.amount)} to ${actionConfirm.withdrawal.accountName}?`
+            : `Decline withdrawal of ${formatNaira(actionConfirm?.withdrawal.amount || 0)}?`
+        }
+        confirmLabel={actionConfirm?.type === 'approve' ? 'Approve' : 'Decline'}
+        variant={actionConfirm?.type === 'approve' ? 'success' : 'danger'}
+        isPending={approveMutation.isPending || declineMutation.isPending}
+        pendingLabel="Processing..."
+      />
     </div>
   );
 }

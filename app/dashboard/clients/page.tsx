@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Users, CheckCircle2, XCircle, Wallet, UserPlus,
   Search, ChevronLeft, ChevronRight, Copy,
@@ -57,6 +58,7 @@ export default function ClientsPage() {
   const [verifiedFilter, setVerifiedFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [deleteConfirm, setDeleteConfirm] = useState<Client | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -183,9 +185,7 @@ export default function ClientsPage() {
   };
 
   const handleDelete = (client: Client) => {
-    if (confirm(`Are you sure you want to delete ${client.name}?`)) {
-      deleteMutation.mutate(client.id);
-    }
+    setDeleteConfirm(client);
   };
 
   return (
@@ -668,6 +668,19 @@ export default function ClientsPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Client"
+        message={`Are you sure you want to delete ${deleteConfirm?.name}? This action cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

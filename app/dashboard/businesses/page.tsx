@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
@@ -87,6 +88,7 @@ export default function BusinessesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [selectedBusinesses, setSelectedBusinesses] = useState<string[]>([]);
+  const [deleteConfirm, setDeleteConfirm] = useState<Business | null>(null);
 
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm<Partial<Business>>();
@@ -249,10 +251,8 @@ export default function BusinessesPage() {
     setIsViewModalOpen(true);
   };
 
-  const handleDelete = async (business: Business) => {
-    if (confirm(`Are you sure you want to delete ${business.name}?`)) {
-      deleteMutation.mutate(business.id);
-    }
+  const handleDelete = (business: Business) => {
+    setDeleteConfirm(business);
   };
 
   const toggleSelection = (id: string) => {
@@ -997,6 +997,19 @@ export default function BusinessesPage() {
           </div>
         )}
       </Modal>
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => { if (deleteConfirm) { deleteMutation.mutate(deleteConfirm.id); setDeleteConfirm(null); } }}
+        title="Delete Business"
+        message={`Are you sure you want to delete ${deleteConfirm?.name}? This action cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting..."
+      />
     </div>
   );
 }

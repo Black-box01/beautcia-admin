@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
+import { AlertDialog, ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Save, Plus, Trash2, Edit3, Upload, X,
   Settings, Layout, Star, BarChart3, Image as ImageIcon,
@@ -72,6 +73,8 @@ function getSettingValue(settings: Record<string, SiteSettingItem[]>, group: str
 export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName: string }) {
   const tabs = SITE_TAB_CONFIG[siteId] || SITE_TAB_CONFIG.main_website;
   const [activeTab, setActiveTab] = useState(tabs[0].id);
+  const [errorAlert, setErrorAlert] = useState<string | null>(null);
+  const [seedSuccess, setSeedSuccess] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: contentData, isLoading } = useQuery({
@@ -98,7 +101,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
     },
     onError: (error: any) => {
       console.error('Update settings error:', error);
-      alert(`Failed to save settings: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+      setErrorAlert(`Failed to save settings: ${error.response?.data?.message || error.message || 'Unknown error'}`);
     },
   });
 
@@ -112,7 +115,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
     },
     onError: (error: any) => {
       console.error('Create item error:', error);
-      alert(`Failed to create item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+      setErrorAlert(`Failed to create item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
     },
   });
 
@@ -126,7 +129,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
     },
     onError: (error: any) => {
       console.error('Update item error:', error);
-      alert(`Failed to update item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+      setErrorAlert(`Failed to update item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
     },
   });
 
@@ -139,7 +142,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
     },
     onError: (error: any) => {
       console.error('Delete item error:', error);
-      alert(`Failed to delete item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
+      setErrorAlert(`Failed to delete item: ${error.response?.data?.message || error.message || 'Unknown error'}`);
     },
   });
 
@@ -148,7 +151,10 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
       const res = await apiClient.post(`/site-content/seed?siteId=${siteId}`);
       return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['site-content', siteId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['site-content', siteId] });
+      setSeedSuccess(true);
+    },
   });
 
   if (isLoading) {
@@ -391,12 +397,37 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
         )}
       </div>
 
-      {(updateSettingsMutation.isSuccess || createItemMutation.isSuccess || updateItemMutation.isSuccess || deleteItemMutation.isSuccess) && (
-        <div className="fixed bottom-6 right-6 bg-green-600 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 z-50 animate-in fade-in slide-in-from-bottom-4">
-          <CheckCircle className="w-5 h-5" />
-          Changes saved successfully
-        </div>
-      )}
+      {/* Success Alert */}
+      <AlertDialog
+        isOpen={updateSettingsMutation.isSuccess || createItemMutation.isSuccess || updateItemMutation.isSuccess || deleteItemMutation.isSuccess}
+        onClose={() => {
+          updateSettingsMutation.reset();
+          createItemMutation.reset();
+          updateItemMutation.reset();
+          deleteItemMutation.reset();
+        }}
+        title="Success"
+        message="Changes saved successfully"
+        variant="success"
+      />
+
+      {/* Seed Success Alert */}
+      <AlertDialog
+        isOpen={seedSuccess}
+        onClose={() => setSeedSuccess(false)}
+        title="Success"
+        message="Default content loaded successfully"
+        variant="success"
+      />
+
+      {/* Error Alert */}
+      <AlertDialog
+        isOpen={!!errorAlert}
+        onClose={() => setErrorAlert(null)}
+        title="Error"
+        message={errorAlert || ''}
+        variant="error"
+      />
     </div>
   );
 }
@@ -916,16 +947,15 @@ function ContentItemsTab({ section, items, onCreate, onUpdate, onDelete, isCreat
         </div>
       </Modal>
 
-      <Modal isOpen={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Item" size="sm">
-        <p className="text-sm text-[#5f5e5e] mb-6">Are you sure you want to delete this item? This action cannot be undone.</p>
-        <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteId(null)}>Cancel</Button>
-          <Button variant="danger" onClick={() => { if (deleteId) onDelete(deleteId); setDeleteId(null); }}>
-            <Trash2 className="w-4 h-4 mr-2" />
-            Delete
-          </Button>
-        </div>
-      </Modal>
+      <ConfirmDialog
+        isOpen={!!deleteId}
+        onClose={() => setDeleteId(null)}
+        onConfirm={() => { if (deleteId) onDelete(deleteId); setDeleteId(null); }}
+        title="Delete Item"
+        message="Are you sure you want to delete this item? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+      />
     </div>
   );
 }
