@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
@@ -8,6 +8,7 @@ import { useAuthStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { downloadCSV, downloadMultiSectionCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { StatsCard } from '@/components/ui/stats-card';
 import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3, Download } from 'lucide-react';
 import {
@@ -153,13 +154,65 @@ export default function DashboardPage() {
     enabled: !isMarketer,
   });
 
+  // Global date filter from navbar
+  const { dateFrom, dateTo } = useDashboardStore();
+
   if (isMarketer) return null;
 
   // Derive data from API response with fallbacks
   const stats = dashboardStatsResponse;
-  const bookingGrowthData = stats?.bookingGrowth?.length ? stats.bookingGrowth : fallbackBookingGrowthData;
+
+  // ─── Date-filtered raw data ────────────────────────────────────────
+  const allRawUsers = Array.isArray(users) ? users : [];
+  const allRawBookings = Array.isArray(bookings) ? bookings : [];
+  const allRawBusinesses = Array.isArray(businesses) ? businesses : [];
+
+  const filteredUsers = useMemo(
+    () => filterByDateRange(allRawUsers, dateFrom, dateTo, 'createdAt' as any),
+    [allRawUsers, dateFrom, dateTo]
+  );
+  const filteredBookings = useMemo(
+    () => filterByDateRange(allRawBookings, dateFrom, dateTo, 'createdAt' as any),
+    [allRawBookings, dateFrom, dateTo]
+  );
+  const filteredBusinesses = useMemo(
+    () => filterByDateRange(allRawBusinesses, dateFrom, dateTo, 'createdAt' as any),
+    [allRawBusinesses, dateFrom, dateTo]
+  );
+
+  const hasDateFilter = !!(dateFrom || dateTo);
+
+  // Helper: check if a YYYY-MM key falls within the date range
+  const monthInRange = (monthKey: string) => {
+    if (!hasDateFilter) return true;
+    const d = new Date(monthKey + '-01');
+    if (isNaN(d.getTime())) return true;
+    if (dateFrom) {
+      const from = new Date(dateFrom);
+      from.setDate(1); // include the whole month of the from date
+      if (d < new Date(dateFrom.slice(0, 7) + '-01')) return false;
+    }
+    if (dateTo) {
+      const toMonth = dateTo.slice(0, 7);
+      if (monthKey > toMonth) return false;
+    }
+    return true;
+  };
+
+  const rawBookingGrowth = stats?.bookingGrowth?.length ? stats.bookingGrowth : fallbackBookingGrowthData;
+  const bookingGrowthData = hasDateFilter ? rawBookingGrowth.filter((d: any) => monthInRange(d.monthKey || '')) : rawBookingGrowth;
   const revenueData = stats?.dailyRevenue?.length ? stats.dailyRevenue : fallbackRevenueData;
-  const userGrowthData = stats?.userGrowth?.length ? stats.userGrowth : fallbackUserGrowthData;
+  const rawUserGrowth = stats?.userGrowth?.length ? stats.userGrowth : fallbackUserGrowthData;
+  const userGrowthData = hasDateFilter ? rawUserGrowth.filter((d: any) => {
+    // userGrowth day field is "Mon YYYY" — try to extract monthKey
+    const parts = (d.day || '').split(' ');
+    if (parts.length === 2) {
+      const monthMap: Record<string, string> = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
+      const mk = `${parts[1]}-${monthMap[parts[0]] || '01'}`;
+      return monthInRange(mk);
+    }
+    return true;
+  }) : rawUserGrowth;
   const trafficSources = fallbackTrafficSources; // No real traffic data yet
   const deviceData = stats?.deviceBreakdown?.length
     ? stats.deviceBreakdown.map((d: any, i: number) => ({ ...d, color: i === 0 ? '#B28B53' : '#e5eeff' }))
@@ -181,16 +234,43 @@ export default function DashboardPage() {
       }))
     : fallbackDisputeItems;
 
-  // Build conversion funnel from real data
-  const funnelData = stats?.funnel
+  // ─── KPI computations (must come before funnel which references them) ───
+  const totalUsers = Math.max(0, filteredUsers.length - (hasDateFilter ? 0 : 1));
+  const totalBookings = filteredBookings.length;
+  const completedBookings = filteredBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').length;
+  const totalRevenue = filteredBookings.reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0);
+
+  // New users count — when date filter is active, count users in that range; otherwise use API data
+  const newUsersCount = hasDateFilter
+    ? filteredUsers.length
+    : (stats?.funnel?.newUsers ?? 0);
+
+  // Role-based user counts (from date-filtered users)
+  const clientCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'client').length;
+  const adminCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'admin').length;
+  const superAdminCount = Math.max(0, filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - (hasDateFilter ? 0 : 1));
+
+  // Business completion counts (from date-filtered businesses)
+  const businessUsers = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'business');
+  const businessOwnerIds = new Set(filteredBusinesses.map((b: any) => b.ownerId));
+  const incompleteBusinessUsers = businessUsers.filter((u: any) => !businessOwnerIds.has(u.id));
+  const completeCount = filteredBusinesses.filter((b: any) => !b._isIncompleteProfile && !b.id?.startsWith?.('user_')).length;
+  const incompleteCount = filteredBusinesses.filter((b: any) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
+
+  // Build conversion funnel — use filtered data when date filter is active
+  const funnelTotalUsers = hasDateFilter ? totalUsers : (stats?.funnel?.totalUsers ?? totalUsers);
+  const funnelTotalBookings = hasDateFilter ? totalBookings : (stats?.funnel?.totalBookings ?? totalBookings);
+  const funnelCompletedBookings = hasDateFilter ? completedBookings : (stats?.funnel?.completedBookings ?? completedBookings);
+
+  const funnelData = (stats?.funnel || hasDateFilter)
     ? [
-        { label: 'Total Users', value: stats.funnel.totalUsers, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
-        { label: 'Bookings Made', value: stats.funnel.totalBookings, icon: '\ud83d\udcc5', color: '#C9A66B',
-          conversionFromPrev: stats.funnel.totalUsers > 0 ? Math.round((stats.funnel.totalBookings / stats.funnel.totalUsers) * 1000) / 10 : 0,
-          dropPercent: stats.funnel.totalUsers > 0 ? Math.round((1 - stats.funnel.totalBookings / stats.funnel.totalUsers) * 1000) / 10 : 0 },
-        { label: 'Completed', value: stats.funnel.completedBookings, icon: '\u2705', color: '#795825',
-          conversionFromPrev: stats.funnel.totalBookings > 0 ? Math.round((stats.funnel.completedBookings / stats.funnel.totalBookings) * 1000) / 10 : 0,
-          dropPercent: stats.funnel.totalBookings > 0 ? Math.round((1 - stats.funnel.completedBookings / stats.funnel.totalBookings) * 1000) / 10 : 0 },
+        { label: 'Total Users', value: funnelTotalUsers, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
+        { label: 'Bookings Made', value: funnelTotalBookings, icon: '\ud83d\udcc5', color: '#C9A66B',
+          conversionFromPrev: funnelTotalUsers > 0 ? Math.round((funnelTotalBookings / funnelTotalUsers) * 1000) / 10 : 0,
+          dropPercent: funnelTotalUsers > 0 ? Math.round((1 - funnelTotalBookings / funnelTotalUsers) * 1000) / 10 : 0 },
+        { label: 'Completed', value: funnelCompletedBookings, icon: '\u2705', color: '#795825',
+          conversionFromPrev: funnelTotalBookings > 0 ? Math.round((funnelCompletedBookings / funnelTotalBookings) * 1000) / 10 : 0,
+          dropPercent: funnelTotalBookings > 0 ? Math.round((1 - funnelCompletedBookings / funnelTotalBookings) * 1000) / 10 : 0 },
       ]
     : [
         { label: 'App Installs', value: 12450, icon: '\ud83d\udcf2', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
@@ -225,30 +305,6 @@ export default function DashboardPage() {
   // Trend percentages from API
   const usersTrend = stats?.trends?.usersGrowth || { value: '12.5%', isPositive: true };
   const bookingsTrend = stats?.trends?.bookingsGrowth || { value: '15.3%', isPositive: true };
-
-  const totalUsers = Math.max(0, (users?.length || 0) - 1);
-  const allBookings = Array.isArray(bookings) ? bookings : [];
-  const totalBookings = allBookings.length;
-  const completedBookings = allBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').length;
-  const totalRevenue = allBookings.reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0);
-
-  // New users (last 30 days) from real dashboard stats
-  const newUsersCount = stats?.funnel?.newUsers ?? 0;
-
-  // Role-based user counts
-  const allUsers = Array.isArray(users) ? users : [];
-  const clientCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'client').length;
-  const adminCount = allUsers.filter((u: any) => u.role?.toLowerCase() === 'admin').length;
-  // Super Admins: always subtract 1 from the count
-  const superAdminCount = Math.max(0, allUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - 1);
-
-  // Business completion counts
-  const allBusinesses = Array.isArray(businesses) ? businesses : [];
-  const businessUsers = allUsers.filter((u: any) => u.role?.toLowerCase() === 'business');
-  const businessOwnerIds = new Set(allBusinesses.map((b: any) => b.ownerId));
-  const incompleteBusinessUsers = businessUsers.filter((u: any) => !businessOwnerIds.has(u.id));
-  const completeCount = allBusinesses.filter((b: any) => !b._isIncompleteProfile && !b.id?.startsWith?.('user_')).length;
-  const incompleteCount = allBusinesses.filter((b: any) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
 
   // Format revenue with appropriate unit (no forced millions)
   const formatRevenue = (amount: number): string => {
@@ -299,7 +355,7 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportTotalRevenue = () => {
-    const rev = stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue;
+    const rev = hasDateFilter ? totalRevenue : (stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue);
     downloadCSV('total-revenue', ['Metric', 'Value'], [['Total Revenue', `\u20a6${rev.toLocaleString()}`]]);
     setExportDropdownOpen(false);
   };
@@ -325,9 +381,9 @@ export default function DashboardPage() {
   };
   const exportRevenueOverview = () => {
     const rows: (string | number)[][] = [
-      ['Total Revenue', stats?.revenue?.total ?? totalRevenue],
-      ['Completed Revenue', stats?.revenue?.completed ?? 0],
-      ['Paid Revenue', stats?.revenue?.paid ?? 0],
+      ['Total Revenue', hasDateFilter ? totalRevenue : (stats?.revenue?.total ?? totalRevenue)],
+      ['Completed Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.completed ?? 0)],
+      ['Paid Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.paymentStatus?.toLowerCase() === 'paid').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.paid ?? 0)],
       ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
     ];
     downloadCSV('revenue-overview', ['Metric', 'Amount'], rows);
@@ -370,11 +426,11 @@ export default function DashboardPage() {
     sections.push({ title: 'KPI Summary', headers: ['Metric', 'Value'], rows: [
       ['Total Users', totalUsers], ['Clients', clientCount], ['Businesses (Complete)', completeCount],
       ['Businesses (Incomplete)', incompleteCount], ['Total Bookings', totalBookings],
-      ['Completed Bookings', completedBookings], ['Total Revenue', stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue], ['New Users', newUsersCount],
+      ['Completed Bookings', completedBookings], ['Total Revenue', hasDateFilter ? totalRevenue : (stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue)], ['New Users', newUsersCount],
     ]});
     sections.push({ title: 'Booking Growth', headers: ['Month', 'Bookings', 'Completed'], rows: bookingGrowthData.map((d: any) => [d.month, d.bookings, d.completed]) });
     sections.push({ title: 'Revenue Overview', headers: ['Metric', 'Amount'], rows: [
-      ['Total Revenue', stats?.revenue?.total ?? totalRevenue], ['Completed Revenue', stats?.revenue?.completed ?? 0], ['Paid Revenue', stats?.revenue?.paid ?? 0],
+      ['Total Revenue', hasDateFilter ? totalRevenue : (stats?.revenue?.total ?? totalRevenue)], ['Completed Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.completed ?? 0)], ['Paid Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.paymentStatus?.toLowerCase() === 'paid').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.paid ?? 0)],
       ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
     ]});
     sections.push({ title: 'User Growth & Acquisition', headers: ['Month', 'Users'], rows: userGrowthData.map((d: any) => [d.day || d.month, d.users]) });
@@ -526,7 +582,7 @@ export default function DashboardPage() {
         />
         <StatsCard
           title="Total Revenue"
-          value={stats?.revenue?.total > 0 ? formatRevenue(stats.revenue.total) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60'}
+          value={hasDateFilter ? (totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60') : (stats?.revenue?.total > 0 ? formatRevenue(stats.revenue.total) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60')}
           icon={DollarSign}
           trend={{ value: '20.4%', isPositive: true, label: 'vs last month' }}
           sparklineData={revenueSparkline}

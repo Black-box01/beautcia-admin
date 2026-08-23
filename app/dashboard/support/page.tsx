@@ -10,7 +10,7 @@ import { cn, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
 import { RefreshCw } from 'lucide-react';
 import {
-  MessageSquare, MailOpen, AlertCircle, Search, Send, Trash2, Eye, ChevronLeft, ChevronRight,
+  MessageSquare, MailOpen, AlertCircle, Search, Send, Trash2, Eye, ChevronLeft, ChevronRight, X,
 } from 'lucide-react';
 
 interface SupportMessage {
@@ -32,6 +32,10 @@ export default function SupportPage() {
   const [replyText, setReplyText] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<SupportMessage | null>(null);
   const [convPage, setConvPage] = useState(1);
+  const [kpiFilter, setKpiFilter] = useState<'all' | 'unread' | 'high' | 'conversations'>('all');
+  const [viewMode, setViewMode] = useState<'conversations' | 'messages'>('conversations');
+  const [msgPage, setMsgPage] = useState(1);
+  const MSGS_PER_PAGE = 10;
   const queryClient = useQueryClient();
   const { user: adminUser } = useAuthStore();
   const CONVS_PER_PAGE = 8;
@@ -134,7 +138,51 @@ export default function SupportPage() {
   const convTotalPages = Math.ceil(conversations.length / CONVS_PER_PAGE);
   const paginatedConvs = conversations.slice((convPage - 1) * CONVS_PER_PAGE, convPage * CONVS_PER_PAGE);
 
-  useEffect(() => { setConvPage(1); }, [searchTerm]);
+  useEffect(() => { setConvPage(1); }, [searchTerm, kpiFilter]);
+
+  // KPI-filtered conversations
+  const filteredConversations = useMemo(() => {
+    if (kpiFilter === 'all') return conversations;
+    if (kpiFilter === 'conversations') return conversations; // same as all
+    // For 'unread' and 'high', filter the conversations to only those with matching messages
+    return conversations.filter((conv) => {
+      const userMsgs = messages.filter((m) => m.userId === conv.userId);
+      if (kpiFilter === 'unread') return userMsgs.some((m) => !m.isRead);
+      if (kpiFilter === 'high') return userMsgs.some((m) => m.priority === 'high');
+      return true;
+    });
+  }, [conversations, messages, kpiFilter]);
+
+  const filteredConvTotalPages = Math.ceil(filteredConversations.length / CONVS_PER_PAGE);
+  const filteredPaginatedConvs = filteredConversations.slice((convPage - 1) * CONVS_PER_PAGE, convPage * CONVS_PER_PAGE);
+
+  const kpiFilterLabels: Record<string, string> = {
+    all: '',
+    unread: 'Unread Messages',
+    high: 'High Priority Messages',
+    conversations: 'All Conversations',
+  };
+
+  // Flat message list (not grouped by user) for the "messages" view mode
+  const filteredMessages = useMemo(() => {
+    let list = [...messages];
+    if (kpiFilter === 'unread') list = list.filter((m) => !m.isRead);
+    else if (kpiFilter === 'high') list = list.filter((m) => m.priority === 'high');
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase();
+      list = list.filter((m) =>
+        m.message.toLowerCase().includes(term) ||
+        m.user?.name?.toLowerCase().includes(term) ||
+        m.user?.email?.toLowerCase().includes(term)
+      );
+    }
+    return list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [messages, kpiFilter, searchTerm]);
+
+  const msgTotalPages = Math.ceil(filteredMessages.length / MSGS_PER_PAGE);
+  const paginatedMessages = filteredMessages.slice((msgPage - 1) * MSGS_PER_PAGE, msgPage * MSGS_PER_PAGE);
+
+  useEffect(() => { setMsgPage(1); }, [searchTerm, kpiFilter]);
 
   const selectedConversation = conversations.find((c) => c.userId === selectedUserId);
 
@@ -156,10 +204,10 @@ export default function SupportPage() {
   }, [messages, conversations]);
 
   const kpiCards = [
-    { title: 'Total Messages', value: stats.total, icon: MessageSquare, color: '#795825', bg: '#B28B53' },
-    { title: 'Unread', value: stats.unread, icon: MailOpen, color: '#16a34a', bg: '#dcfce7' },
-    { title: 'High Priority', value: stats.highPriority, icon: AlertCircle, color: '#dc2626', bg: '#fef2f2' },
-    { title: 'Conversations', value: stats.activeConversations, icon: MessageSquare, color: '#2563eb', bg: '#eff6ff' },
+    { title: 'Total Messages', value: stats.total, icon: MessageSquare, color: '#795825', bg: '#B28B53', filter: 'all' as const },
+    { title: 'Unread', value: stats.unread, icon: MailOpen, color: '#16a34a', bg: '#dcfce7', filter: 'unread' as const },
+    { title: 'High Priority', value: stats.highPriority, icon: AlertCircle, color: '#dc2626', bg: '#fef2f2', filter: 'high' as const },
+    { title: 'Conversations', value: stats.activeConversations, icon: MessageSquare, color: '#2563eb', bg: '#eff6ff', filter: 'conversations' as const },
   ];
 
   const handleView = (message: SupportMessage) => {
@@ -219,17 +267,35 @@ export default function SupportPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpiCards.map((kpi) => (
-          <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
-              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: kpi.bg }}>
-                <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
+        {kpiCards.map((kpi) => {
+          const isActive = kpiFilter === kpi.filter;
+          return (
+            <button
+              key={kpi.title}
+              type="button"
+              onClick={() => setKpiFilter(isActive ? 'all' : kpi.filter)}
+              className={cn(
+                'bg-white border rounded-xl p-4 h-32 flex flex-col justify-between text-left transition-all active:scale-[0.98]',
+                isActive
+                  ? 'border-[#B28B53] ring-2 ring-[#B28B53]/20 shadow-md'
+                  : 'border-[#d2c4b5]/10 card-shadow hover:border-[#B28B53]/30 hover:shadow-sm'
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
+                <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center transition-transform', isActive && 'scale-110')} style={{ backgroundColor: kpi.bg }}>
+                  <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
+                </div>
               </div>
-            </div>
-            <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value}</div>
-          </div>
-        ))}
+              <div className="flex items-end justify-between">
+                <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value}</div>
+                {isActive && (
+                  <span className="text-[10px] font-semibold text-[#795825] bg-[#B28B53]/10 px-2 py-0.5 rounded-full">Active</span>
+                )}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Chat Layout */}
@@ -255,7 +321,9 @@ export default function SupportPage() {
             <div className="px-4 py-3 border-b border-[#d2c4b5]/10">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-semibold text-[#0b1c30]">Conversations</h2>
-                <span className="text-xs text-[#807568]">{conversations.length} users</span>
+                <span className="text-xs text-[#807568]">
+                  {filteredConversations.length} users · {filteredConversations.reduce((sum, c) => sum + c.totalMessages, 0)} msgs
+                </span>
               </div>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
@@ -266,14 +334,31 @@ export default function SupportPage() {
                   className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53]"
                 />
               </div>
+              {/* KPI Filter Indicator */}
+              {kpiFilter !== 'all' && (
+                <div className="mt-2 flex items-center justify-between bg-[#B28B53]/5 border border-[#B28B53]/20 rounded-lg px-3 py-1.5">
+                  <span className="text-xs font-medium text-[#795825]">
+                    Showing: {kpiFilterLabels[kpiFilter]}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setKpiFilter('all')}
+                    className="p-0.5 rounded-full hover:bg-[#B28B53]/10 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5 text-[#795825]" />
+                  </button>
+                </div>
+              )}
             </div>
-
+          
             {/* Conversation List */}
             <div className="flex-1 overflow-y-auto max-h-[480px]">
-              {paginatedConvs.length === 0 ? (
-                <div className="p-6 text-center text-[#807568] text-sm">No conversations found</div>
+              {filteredPaginatedConvs.length === 0 ? (
+                <div className="p-6 text-center text-[#807568] text-sm">
+                  {kpiFilter !== 'all' ? `No ${kpiFilterLabels[kpiFilter].toLowerCase()} found` : 'No conversations found'}
+                </div>
               ) : (
-                paginatedConvs.map((conv) => (
+                filteredPaginatedConvs.map((conv) => (
                   <button
                     key={conv.userId}
                     type="button"
@@ -297,6 +382,9 @@ export default function SupportPage() {
                       </div>
                       <p className="mt-0.5 text-xs text-[#5f5e5e] truncate">{conv.lastMessage.message}</p>
                       <div className="mt-1.5 flex items-center gap-2">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#B28B53]/10 text-[#795825] text-[10px] font-semibold">
+                          {conv.totalMessages} {conv.totalMessages === 1 ? 'msg' : 'msgs'}
+                        </span>
                         {conv.unreadCount > 0 && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] font-semibold">
                             {conv.unreadCount} unread
@@ -313,7 +401,7 @@ export default function SupportPage() {
             </div>
 
             {/* Conversations Pagination */}
-            {convTotalPages > 1 && (
+            {filteredConvTotalPages > 1 && (
               <div className="px-4 py-2 border-t border-[#d2c4b5]/10 flex items-center justify-center gap-1">
                 <button
                   onClick={() => setConvPage((p) => Math.max(1, p - 1))}
@@ -322,7 +410,7 @@ export default function SupportPage() {
                 >
                   <ChevronLeft className="w-3.5 h-3.5 text-[#795825]" />
                 </button>
-                {Array.from({ length: convTotalPages }, (_, i) => i + 1).map((p) => (
+                {Array.from({ length: filteredConvTotalPages }, (_, i) => i + 1).map((p) => (
                   <button
                     key={p}
                     onClick={() => setConvPage(p)}
@@ -335,8 +423,8 @@ export default function SupportPage() {
                   </button>
                 ))}
                 <button
-                  onClick={() => setConvPage((p) => Math.min(convTotalPages, p + 1))}
-                  disabled={convPage === convTotalPages}
+                  onClick={() => setConvPage((p) => Math.min(filteredConvTotalPages, p + 1))}
+                  disabled={convPage === filteredConvTotalPages}
                   className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30"
                 >
                   <ChevronRight className="w-3.5 h-3.5 text-[#795825]" />
