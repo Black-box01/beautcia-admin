@@ -84,3 +84,4 @@
  GET /dashboard/sites/vendor-landing/analytics 200 in 119ms (compile: 26ms, proxy.ts: 25ms, render: 67ms)
  GET /dashboard/sites/vendor-landing/analytics 200 in 414ms (compile: 35ms, proxy.ts: 27ms, render: 352ms)
  GET /dashboard/sites/vendor-landing/analytics 200 in 543ms (compile: 30ms, proxy.ts: 44ms, render: 469ms)
+✓ Compiled in 672.5s

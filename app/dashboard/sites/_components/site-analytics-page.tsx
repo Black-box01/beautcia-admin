@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Eye, Users, Clock, Mail, Monitor, Laptop, Smartphone,
   RefreshCw, X, ChevronLeft, ChevronRight, Activity,
-  MousePointerClick, FileText, ExternalLink
+  MousePointerClick, FileText, ExternalLink, Download
 } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -148,21 +148,30 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
   const totalPages = Math.ceil(totalVisitors / 20);
   const totalLeadsPages = Math.ceil(leadsTotal / 20);
 
-  const exportLeadsCSV = () => {
-    const headers = ['Email', 'Contact', 'Landing Page', 'Referrer', 'Device', 'Page Views', 'Clicks', 'Duration', 'Date'];
-    const rows = leads.map((l: any) => [
-      l.email, l.contact || '', l.landingPage || '', l.referrer || '',
-      l.deviceType || '', l.pageViews, l.clicks, formatDuration(l.duration || 0),
-      new Date(l.entryAt).toLocaleDateString(),
-    ]);
-    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `leads-${siteId}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const exportLeadsCSV = async () => {
+    try {
+      const dateFrom = getDateFrom(period);
+      const res = await apiClient.get(`/visitor-analytics/leads/export?siteId=${siteId}&dateFrom=${dateFrom}`);
+      if (!res.data?.success || !res.data.data) return;
+      const allLeads = res.data.data;
+      const headers = ['Email', 'Contact', 'Landing Page', 'Referrer', 'Device', 'Browser', 'OS', 'Page Views', 'Clicks', 'Duration', 'Date'];
+      const rows = allLeads.map((l: any) => [
+        l.email, l.contact || '', l.landingPage || '', l.referrer || '',
+        l.deviceType || '', l.browser || '', l.os || '',
+        l.pageViews, l.clicks, formatDuration(l.duration || 0),
+        new Date(l.entryAt).toLocaleDateString(),
+      ]);
+      const csv = [headers, ...rows].map(r => r.map((c: any) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `leads-${siteId}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export leads:', err);
+    }
   };
 
   return (
@@ -379,7 +388,7 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
           <div className="p-5 border-b border-[#d2c4b5]/20 flex items-center justify-between">
             <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Captured Leads</h4>
             <button onClick={exportLeadsCSV} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#795825] bg-[#795825]/10 rounded-lg hover:bg-[#795825]/20">
-              <ExternalLink className="w-3 h-3" /> Export CSV
+              <Download className="w-3 h-3" /> Export All Emails
             </button>
           </div>
           <div className="overflow-x-auto">
