@@ -11,11 +11,12 @@ import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import {
   Building2, CheckCircle2, XCircle, Star, Wallet,
   Search, RefreshCw, ChevronLeft, ChevronRight,
   Eye, Copy, MapPin, Phone, Mail, Globe, TrendingUp,
-  AlertTriangle, Users, ShieldCheck, Clock,
+  AlertTriangle, Users, ShieldCheck, Clock, Download,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
@@ -289,6 +290,22 @@ export default function BusinessesPage() {
     }
   };
 
+  const handleExportBusinesses = () => {
+    const headers = ['Name', 'Email', 'Phone', 'City', 'State', 'Rating', 'Status', 'Balance', 'Created Date'];
+    const rows = filteredBusinesses.map((b: Business) => [
+      b.name || '',
+      b.email || '',
+      b.phone || '',
+      b.city || '',
+      b.state || '',
+      b.rating || 0,
+      b.confirmed ? 'Verified' : 'Pending',
+      b.balance ? `\u20a6${b.balance.toLocaleString()}` : '\u20a60',
+      formatBizDate(b.createdAt),
+    ]);
+    downloadCSV('vendors-report', headers, rows);
+  };
+
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">
       {/* Page Header */}
@@ -299,6 +316,13 @@ export default function BusinessesPage() {
           </h3>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportBusinesses}
+            className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
           <button
             onClick={handleRefresh}
             disabled={isRefreshing || isLoading}

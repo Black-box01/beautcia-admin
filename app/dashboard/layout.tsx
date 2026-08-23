@@ -506,7 +506,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <ChevronDown className="w-4 h-4" />
             </div>
             {/* Export Button */}
-            <button className="hidden md:flex items-center gap-2 bg-[#B28B53] text-white px-6 py-2 rounded-lg text-xs font-semibold hover:brightness-110 transition-all active:scale-95">
+            <button
+              onClick={() => router.push('/dashboard')}
+              className="hidden md:flex items-center gap-2 bg-[#B28B53] text-white px-6 py-2 rounded-lg text-xs font-semibold hover:brightness-110 transition-all active:scale-95"
+            >
               <Download className="w-4 h-4" />
               Export
             </button>

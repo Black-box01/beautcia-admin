@@ -4,10 +4,11 @@ import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Gavel, Clock, CheckCircle, CheckCircle2, AlertTriangle, Filter, Search,
-  XCircle, ChevronLeft, ChevronRight, RefreshCw,
+  XCircle, ChevronLeft, ChevronRight, RefreshCw, Download,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -157,6 +158,34 @@ export default function DisputesPage() {
     return { total: all.length, pending, resolved };
   }, [reports]);
 
+  const handleExportDisputes = () => {
+    const headers = ['ID', 'Title', 'Client', 'Vendor', 'Status', 'Priority', 'Amount', 'Time'];
+    const rows = filteredDisputes.map((d: Dispute) => [
+      d.id || '',
+      d.title || '',
+      d.client || '',
+      d.vendor || '',
+      d.status || '',
+      d.priority || '',
+      d.amount || '',
+      d.time || '',
+    ]);
+    downloadCSV('disputes-report', headers, rows);
+  };
+
+  const handleExportReports = () => {
+    const headers = ['Reason', 'Reporter', 'Reporter Email', 'Business', 'Booking Date', 'Status'];
+    const rows = filteredReports.map((r: Report) => [
+      r.reason || '',
+      r.reporterName || '',
+      r.reporterEmail || '',
+      r.businessName || '',
+      r.bookingDate || '',
+      r.status || '',
+    ]);
+    downloadCSV('reports-export', headers, rows);
+  };
+
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">
       {/* Page Header */}
@@ -167,6 +196,13 @@ export default function DisputesPage() {
           </h1>
           <p className="text-sm text-[#5f5e5e] mt-1">Manage disputes and resolve reported issues</p>
         </div>
+        <button
+          onClick={activeTab === 'disputes' ? handleExportDisputes : handleExportReports}
+          className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+        >
+          <Download className="w-4 h-4" />
+          Export CSV
+        </button>
       </div>
 
       {/* Tabs */}

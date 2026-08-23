@@ -7,11 +7,12 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Users, CheckCircle2, XCircle, Wallet, UserPlus,
   Search, ChevronLeft, ChevronRight, Copy,
-  Phone, Mail, ShieldCheck, Clock,
+  Phone, Mail, ShieldCheck, Clock, Download,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -188,6 +189,19 @@ export default function ClientsPage() {
     setDeleteConfirm(client);
   };
 
+  const handleExportClients = () => {
+    const headers = ['Name', 'Email', 'Phone', 'Verified', 'Balance', 'Created Date'];
+    const rows = filteredClients.map((c: Client) => [
+      c.name || '',
+      c.email || '',
+      c.phoneNumber || '',
+      c.isEmailVerified ? 'Yes' : 'No',
+      c.balance ? `\u20a6${c.balance.toLocaleString()}` : '\u20a60',
+      formatClientDate(c.createdAt),
+    ]);
+    downloadCSV('clients-report', headers, rows);
+  };
+
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">
       {/* Page Header */}
@@ -198,6 +212,13 @@ export default function ClientsPage() {
           </h3>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportClients}
+            className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
           <button
             onClick={() => handleOpenModal()}
             className="flex items-center gap-2 bg-[#795825] hover:bg-[#5f4620] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors"

@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import {
   Calendar, DollarSign, TrendingUp, Clock, Search, Download,
   RefreshCw, ChevronLeft, ChevronRight, Filter, Eye, XCircle, AlertTriangle
@@ -260,6 +261,21 @@ function BookingsContent() {
     }
   };
 
+  const handleExportBookings = () => {
+    const headers = ['Date', 'Client', 'Service', 'Business', 'Staff', 'Status', 'Payment Status', 'Amount'];
+    const rows = filteredBookings.map((b: Booking) => [
+      formatBookingDate(b.date),
+      b.client?.name || '',
+      b.service?.name || '',
+      b.business?.name || b.businessName || '',
+      b.staff?.name || '',
+      b.status || '',
+      b.paymentStatus || '',
+      b.service?.price ? `\u20a6${b.service.price.toLocaleString()}` : '',
+    ]);
+    downloadCSV('bookings-report', headers, rows);
+  };
+
   const handleEdit = (booking: Booking) => {
     setSelectedBooking(booking);
     setIsEditModalOpen(true);
@@ -308,14 +324,23 @@ function BookingsContent() {
             Manage all bookings across the platform
           </h3>
         </div>
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing || isLoading}
-          className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
-        >
-          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-          {isRefreshing ? 'Refreshing...' : 'Export Report'}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing || isLoading}
+            className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-3 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+            title="Refresh"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            onClick={handleExportBookings}
+            className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export Report
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}

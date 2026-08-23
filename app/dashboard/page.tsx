@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
+import { downloadCSV, downloadMultiSectionCSV } from '@/lib/export-utils';
 import { StatsCard } from '@/components/ui/stats-card';
-import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3 } from 'lucide-react';
+import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3, Download } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar
@@ -256,8 +257,208 @@ export default function DashboardPage() {
     return `\u20a6${amount.toLocaleString()}`;
   };
 
+  // Export dropdown state
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
+  const exportDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
+        setExportDropdownOpen(false);
+      }
+    };
+    if (exportDropdownOpen) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [exportDropdownOpen]);
+
+  // Individual export functions for each dashboard section
+  const exportKPI = () => {
+    downloadCSV('total-users', ['Metric', 'Value'], [['Total Users', totalUsers]]);
+    setExportDropdownOpen(false);
+  };
+  const exportClients = () => {
+    downloadCSV('clients', ['Metric', 'Value'], [['Clients', clientCount]]);
+    setExportDropdownOpen(false);
+  };
+  const exportBusinessesComplete = () => {
+    downloadCSV('businesses-complete', ['Metric', 'Value'], [['Businesses (Complete)', completeCount]]);
+    setExportDropdownOpen(false);
+  };
+  const exportBusinessesIncomplete = () => {
+    downloadCSV('businesses-incomplete', ['Metric', 'Value'], [['Businesses (Incomplete)', incompleteCount]]);
+    setExportDropdownOpen(false);
+  };
+  const exportTotalBookings = () => {
+    downloadCSV('total-bookings', ['Metric', 'Value'], [['Total Bookings', totalBookings]]);
+    setExportDropdownOpen(false);
+  };
+  const exportCompletedBookings = () => {
+    downloadCSV('completed-bookings', ['Metric', 'Value'], [['Completed Bookings', completedBookings]]);
+    setExportDropdownOpen(false);
+  };
+  const exportTotalRevenue = () => {
+    const rev = stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue;
+    downloadCSV('total-revenue', ['Metric', 'Value'], [['Total Revenue', `\u20a6${rev.toLocaleString()}`]]);
+    setExportDropdownOpen(false);
+  };
+  const exportNewUsers = () => {
+    downloadCSV('new-users', ['Metric', 'Value'], [['New Users', newUsersCount]]);
+    setExportDropdownOpen(false);
+  };
+  const exportBookingGrowth = () => {
+    downloadCSV('booking-growth', ['Month', 'Bookings', 'Completed'], bookingGrowthData.map((d: any) => [d.month, d.bookings, d.completed]));
+    setExportDropdownOpen(false);
+  };
+  const exportConversionGrowth = () => {
+    downloadCSV('conversion-growth', ['Month', 'Rate (%)'], conversionGrowthData.map((d: any) => [d.month, d.rate]));
+    setExportDropdownOpen(false);
+  };
+  const exportUserGrowth = () => {
+    downloadCSV('user-growth', ['Month', 'Users'], userGrowthData.map((d: any) => [d.day || d.month, d.users]));
+    setExportDropdownOpen(false);
+  };
+  const exportTrafficSources = () => {
+    downloadCSV('traffic-sources', ['Source', 'Percentage'], trafficSources.map((t: any) => [t.name, `${t.percentage}%`]));
+    setExportDropdownOpen(false);
+  };
+  const exportRevenueOverview = () => {
+    const rows: (string | number)[][] = [
+      ['Total Revenue', stats?.revenue?.total ?? totalRevenue],
+      ['Completed Revenue', stats?.revenue?.completed ?? 0],
+      ['Paid Revenue', stats?.revenue?.paid ?? 0],
+      ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
+    ];
+    downloadCSV('revenue-overview', ['Metric', 'Amount'], rows);
+    setExportDropdownOpen(false);
+  };
+  const exportTopServices = () => {
+    downloadCSV('top-services', ['Service', 'Count', 'Growth'], topServices.map((s: any) => [s.name, s.count, s.growth]));
+    setExportDropdownOpen(false);
+  };
+  const exportDeviceBreakdown = () => {
+    downloadCSV('device-breakdown', ['Device', 'Count'], deviceData.map((d: any) => [d.name, d.value]));
+    setExportDropdownOpen(false);
+  };
+  const exportConversionFunnel = () => {
+    downloadCSV('conversion-funnel', ['Stage', 'Value', 'Conversion %'], funnelData.map((f: any) => [f.label, f.value, f.conversionFromPrev ?? '']));
+    setExportDropdownOpen(false);
+  };
+  const exportTopCities = () => {
+    downloadCSV('top-cities', ['City', 'Users', 'Revenue'], (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, `\u20a6${(c.users * 1200 / 1000000).toFixed(1)}M`]));
+    setExportDropdownOpen(false);
+  };
+  const exportDisputes = () => {
+    downloadCSV('disputes', ['ID', 'Reason', 'Status', 'Date'], (stats?.recentDisputes || []).map((d: any) => [
+      d.id?.slice(0, 8) || '', d.reason || '', d.status || '', d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '',
+    ]));
+    setExportDropdownOpen(false);
+  };
+  const exportActiveBookings = () => {
+    // Active Booking Details is hardcoded sample data
+    const sampleData = [
+      ['BK-001', 'Amaka Okafor', 'Glam Touch Studio', 'Bridal Makeup', '\u20a650,000', 'In-Progress', 'Confirmed', 'May 17, 08:30 AM'],
+    ];
+    downloadCSV('active-booking-details', ['Booking ID', 'Client', 'Vendor', 'Service', 'Amount', 'Status', 'Payment', 'Date'], sampleData);
+    setExportDropdownOpen(false);
+  };
+
+  // Export all sections at once
+  const handleExportAll = () => {
+    const sections: { title: string; headers: string[]; rows: (string | number | null | undefined)[][] }[] = [];
+    sections.push({ title: 'KPI Summary', headers: ['Metric', 'Value'], rows: [
+      ['Total Users', totalUsers], ['Clients', clientCount], ['Businesses (Complete)', completeCount],
+      ['Businesses (Incomplete)', incompleteCount], ['Total Bookings', totalBookings],
+      ['Completed Bookings', completedBookings], ['Total Revenue', stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue], ['New Users', newUsersCount],
+    ]});
+    sections.push({ title: 'Booking Growth', headers: ['Month', 'Bookings', 'Completed'], rows: bookingGrowthData.map((d: any) => [d.month, d.bookings, d.completed]) });
+    sections.push({ title: 'Revenue Overview', headers: ['Metric', 'Amount'], rows: [
+      ['Total Revenue', stats?.revenue?.total ?? totalRevenue], ['Completed Revenue', stats?.revenue?.completed ?? 0], ['Paid Revenue', stats?.revenue?.paid ?? 0],
+      ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
+    ]});
+    sections.push({ title: 'User Growth & Acquisition', headers: ['Month', 'Users'], rows: userGrowthData.map((d: any) => [d.day || d.month, d.users]) });
+    sections.push({ title: 'Top Services', headers: ['Service', 'Count', 'Growth'], rows: topServices.map((s: any) => [s.name, s.count, s.growth]) });
+    sections.push({ title: 'Device Breakdown', headers: ['Device', 'Count'], rows: deviceData.map((d: any) => [d.name, d.value]) });
+    sections.push({ title: 'Conversion Funnel Analytics', headers: ['Stage', 'Value', 'Conversion %'], rows: funnelData.map((f: any) => [f.label, f.value, f.conversionFromPrev ?? '']) });
+    sections.push({ title: 'Top Cities Performance', headers: ['City', 'Users', 'Revenue'], rows: (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, `\u20a6${(c.users * 1200 / 1000000).toFixed(1)}M`]) });
+    sections.push({ title: 'Dispute & Resolution Center', headers: ['ID', 'Reason', 'Status', 'Date'], rows: (stats?.recentDisputes || []).map((d: any) => [d.id?.slice(0, 8) || '', d.reason || '', d.status || '', d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '']) });
+    sections.push({ title: 'Conversion Growth', headers: ['Month', 'Rate (%)'], rows: conversionGrowthData.map((d: any) => [d.month, d.rate]) });
+    sections.push({ title: 'Traffic Sources', headers: ['Source', 'Percentage'], rows: trafficSources.map((t: any) => [t.name, `${t.percentage}%`]) });
+    downloadMultiSectionCSV('dashboard-summary', sections);
+    setExportDropdownOpen(false);
+  };
+
+  // Export menu items
+  const exportMenuItems = [
+    { label: 'Total Users', onClick: exportKPI },
+    { label: 'Clients', onClick: exportClients },
+    { label: 'Businesses (Complete)', onClick: exportBusinessesComplete },
+    { label: 'Businesses (Incomplete)', onClick: exportBusinessesIncomplete },
+    { label: 'Total Bookings', onClick: exportTotalBookings },
+    { label: 'Completed Bookings', onClick: exportCompletedBookings },
+    { label: 'Total Revenue', onClick: exportTotalRevenue },
+    { label: 'New Users', onClick: exportNewUsers },
+    { label: 'Booking Growth', onClick: exportBookingGrowth },
+    { label: 'Conversion Growth', onClick: exportConversionGrowth },
+    { label: 'User Growth & Acquisition', onClick: exportUserGrowth },
+    { label: 'Traffic Sources', onClick: exportTrafficSources },
+    { label: 'Revenue Overview', onClick: exportRevenueOverview },
+    { label: 'Top Services', onClick: exportTopServices },
+    { label: 'Device Breakdown', onClick: exportDeviceBreakdown },
+    { label: 'Conversion Funnel Analytics', onClick: exportConversionFunnel },
+    { label: 'Top Cities Performance', onClick: exportTopCities },
+    { label: 'Dispute & Resolution Center', onClick: exportDisputes },
+    { label: 'Active Booking Details', onClick: exportActiveBookings },
+  ];
+
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">
+      {/* Page Header with Export */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-xl font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+            Dashboard Overview
+          </h3>
+        </div>
+        {/* Export Dropdown */}
+        <div className="relative" ref={exportDropdownRef}>
+          <button
+            onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
+            className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export
+            <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', exportDropdownOpen && 'rotate-180')} />
+          </button>
+          {exportDropdownOpen && (
+            <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl border border-[#d2c4b5]/30 shadow-xl z-50 max-h-[70vh] overflow-y-auto custom-scrollbar">
+              <div className="p-2">
+                <p className="text-[10px] font-bold text-[#807568] uppercase tracking-widest px-3 py-2">Export Individual Items</p>
+                {exportMenuItems.map((item) => (
+                  <button
+                    key={item.label}
+                    onClick={item.onClick}
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-[#0b1c30] hover:bg-[#B28B53]/5 transition-colors text-left"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#B28B53] flex-shrink-0" />
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="border-t border-[#d2c4b5]/20 p-2">
+                <button
+                  onClick={handleExportAll}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-bold text-white bg-[#795825] hover:bg-[#6a4d20] transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  Export All
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Row 1: Key Performance Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <StatsCard

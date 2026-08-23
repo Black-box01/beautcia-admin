@@ -9,10 +9,11 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDate, formatCurrency, cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import {
   Users, UserCheck, Building2, Shield, ShieldCheck,
   Search, RefreshCw, Plus, ChevronLeft, ChevronRight,
-  Copy, Eye, Edit, Trash2, CheckCircle2, XCircle,
+  Copy, Eye, Edit, Trash2, CheckCircle2, XCircle, Download,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useAuthStore } from '@/lib/store';
@@ -180,6 +181,20 @@ export default function UsersPage() {
     return filteredUsers.slice(start, start + itemsPerPage);
   }, [filteredUsers, currentPage, itemsPerPage]);
 
+  const handleExportUsers = () => {
+    const headers = ['Name', 'Email', 'Phone', 'Role', 'Balance', 'Verified', 'Created Date'];
+    const rows = filteredUsers.map((u: User) => [
+      u.name || '',
+      u.email || '',
+      u.phoneNumber || '',
+      roleLabels[u.role?.toLowerCase()] || u.role || '',
+      u.balance ? `\u20a6${u.balance.toLocaleString()}` : '\u20a60',
+      u.isEmailVerified ? 'Yes' : 'No',
+      formatUserDate(u.createdAt),
+    ]);
+    downloadCSV('users-report', headers, rows);
+  };
+
   useEffect(() => { setCurrentPage(1); }, [searchQuery, roleFilter, verifiedFilter, itemsPerPage]);
 
   const { refetch: fetchReferrals } = useQuery({
@@ -318,6 +333,13 @@ export default function UsersPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportUsers}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#795825] text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
           <button
             onClick={handleRefresh}
             disabled={isRefreshing || isLoading}

@@ -10,10 +10,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn, formatDate } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import { RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
-  Users, UserCheck, UserX, Star, Building2, Search, Edit, Trash2, ChevronLeft, ChevronRight, Plus,
+  Users, UserCheck, UserX, Star, Building2, Search, Edit, Trash2, ChevronLeft, ChevronRight, Plus, Download,
 } from 'lucide-react';
 
 interface Staff {
@@ -192,6 +193,19 @@ export default function StaffPage() {
     setDeleteConfirm(staffMember);
   };
 
+  const handleExportStaff = () => {
+    const headers = ['Name', 'Title', 'Business', 'Rating', 'Available', 'Created'];
+    const rows = filtered.map((s: Staff) => [
+      s.name || '',
+      s.title || '',
+      s.business?.name || s.businessName || '',
+      s.rating || 0,
+      s.isAvailable ? 'Yes' : 'No',
+      s.createdAt ? formatDate(s.createdAt) : '',
+    ]);
+    downloadCSV('staff-report', headers, rows);
+  };
+
   const onSubmitForm = (data: Partial<Staff>) => {
     const formattedData = {
       ...data,
@@ -255,6 +269,13 @@ export default function StaffPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportStaff}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#795825] text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
           <button
             onClick={handleCreate}
             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-colors shadow-md"

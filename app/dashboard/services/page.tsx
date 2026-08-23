@@ -10,10 +10,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import {
   Sparkles, CheckCircle2, PauseCircle, LayoutGrid, Wallet, Search,
   ChevronLeft, ChevronRight, Edit, Trash2, TrendingUp,
-  Scissors, Brush, Palette, Heart, Smile, Star,
+  Scissors, Brush, Palette, Heart, Smile, Star, Download,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
@@ -212,12 +213,33 @@ export default function ServicesPage() {
     return pages;
   }, [totalPages, currentPage]);
 
+  const handleExportServices = () => {
+    const headers = ['Name', 'Category', 'Price', 'Duration (min)', 'Business'];
+    const rows = filtered.map((s: Service) => [
+      s.name || '',
+      categoryLabels[s.category] || s.category || '',
+      s.price ? `\u20a6${s.price.toLocaleString()}` : '',
+      s.duration || '',
+      s.business?.name || s.businessName || '',
+    ]);
+    downloadCSV('services-report', headers, rows);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[#0b1c30]">Services</h1>
-        <p className="text-sm text-[#5f5e5e] mt-1">Manage all services listed on the platform</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0b1c30]">Services</h1>
+          <p className="text-sm text-[#5f5e5e] mt-1">Manage all services listed on the platform</p>
+        </div>
+        <button
+          onClick={handleExportServices}
+          className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
+        >
+          <Download className="w-4 h-4" />
+          Export CSV
+        </button>
       </div>
 
       {/* KPI Cards */}

@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { apiClient } from '@/lib/api-client';
 import { cn, formatDate } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { RefreshCw } from 'lucide-react';
 import {
   Star, MessageSquare, TrendingUp, Building2, Search, Edit, Trash2,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Download,
 } from 'lucide-react';
 
 interface Review {
@@ -211,6 +212,19 @@ export default function ReviewsPage() {
     return pages;
   }, [totalPages, page]);
 
+  const handleExportReviews = () => {
+    const headers = ['Business', 'Client', 'Service', 'Rating', 'Comment', 'Date'];
+    const rows = filtered.map((r: Review) => [
+      r.business?.name || r.businessName || '',
+      r.client?.name || r.clientName || '',
+      r.service?.name || r.serviceName || '',
+      r.rating || '',
+      r.comment || '',
+      r.timestamp ? formatDate(r.timestamp) : '',
+    ]);
+    downloadCSV('reviews-report', headers, rows);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -221,14 +235,23 @@ export default function ReviewsPage() {
             Monitor all customer reviews — {stats.total} reviews across {stats.uniqueBusinesses} businesses
           </p>
         </div>
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing || isLoading}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportReviews}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#795825] text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing || isLoading}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#d2c4b5]/30 text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
+            {isRefreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}

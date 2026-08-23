@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
+import { downloadCSV } from '@/lib/export-utils';
 import {
   Wallet,
   TrendingUp,
@@ -268,6 +269,19 @@ export default function PaymentsPage() {
   const totalPages = Math.ceil(filtered.length / perPage);
   const paginated = filtered.slice((currentPage - 1) * perPage, currentPage * perPage);
 
+  const handleExportTransactions = () => {
+    const headers = ['Date', 'User', 'Type', 'Amount', 'Status', 'Description'];
+    const rows = filtered.map((t: Transaction) => [
+      formatDate(t.createdAt),
+      t.userName || t.userEmail || '',
+      typeLabels[t.type] || t.type || '',
+      t.amount ? `\u20a6${t.amount.toLocaleString()}` : '',
+      t.status || '',
+      t.description || '',
+    ]);
+    downloadCSV('payments-report', headers, rows);
+  };
+
   // ─── Filtered Withdrawals (for Payouts tab) ─────────────────────────────
 
   const filteredWithdrawals = useMemo(() => {
@@ -305,7 +319,10 @@ export default function PaymentsPage() {
               {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
             </span>
           </div>
-          <button className="bg-[#795825] hover:bg-[#B28B53] text-white text-xs font-medium px-5 py-2.5 rounded-lg flex items-center gap-2 shadow-sm transition-all">
+          <button
+            onClick={handleExportTransactions}
+            className="bg-[#795825] hover:bg-[#B28B53] text-white text-xs font-medium px-5 py-2.5 rounded-lg flex items-center gap-2 shadow-sm transition-all"
+          >
             <Download className="w-4 h-4" /> Export Report
           </button>
         </div>

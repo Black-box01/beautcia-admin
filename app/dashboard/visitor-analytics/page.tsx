@@ -11,6 +11,7 @@ import {
   PieChart, Pie, Cell, BarChart, Bar
 } from 'recharts';
 import { apiClient } from '@/lib/api-client';
+import { downloadCSV } from '@/lib/export-utils';
 
 const SITE_OPTIONS = [
   { value: 'all', label: 'All Sites' },
@@ -145,14 +146,7 @@ export default function VisitorAnalyticsPage() {
       l.deviceType || '', l.pageViews, l.clicks, formatDuration(l.duration || 0),
       new Date(l.entryAt).toLocaleDateString(),
     ]);
-    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `leads-${siteId}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCSV(`leads-${siteId}`, headers, rows);
   };
 
   return (
