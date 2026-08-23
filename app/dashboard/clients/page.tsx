@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Users, CheckCircle2, XCircle, Wallet, UserPlus,
@@ -95,8 +97,9 @@ export default function ClientsPage() {
   }, [clients]);
 
   // Filter
+  const { dateFrom, dateTo } = useDashboardStore();
   const filteredClients = useMemo(() => {
-    let result = [...(clients as Client[])];
+    let result = filterByDateRange([...(clients as Client[])], dateFrom, dateTo, 'createdAt' as any);
     if (verifiedFilter === 'verified') result = result.filter((c) => c.isEmailVerified);
     if (verifiedFilter === 'pending') result = result.filter((c) => !c.isEmailVerified);
     if (searchQuery) {
@@ -109,7 +112,7 @@ export default function ClientsPage() {
       );
     }
     return result;
-  }, [clients, verifiedFilter, searchQuery]);
+  }, [clients, verifiedFilter, searchQuery, dateFrom, dateTo]);
 
   // Pagination
   const totalPages = Math.ceil(filteredClients.length / itemsPerPage);
@@ -201,6 +204,8 @@ export default function ClientsPage() {
     ]);
     downloadCSV('clients-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/clients', handleExportClients);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">

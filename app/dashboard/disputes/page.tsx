@@ -5,6 +5,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Gavel, Clock, CheckCircle, CheckCircle2, AlertTriangle, Filter, Search,
@@ -96,6 +98,8 @@ export default function DisputesPage() {
 
   // ─── Disputes Filtering ─────────────────────────────────────────────────
 
+  const { dateFrom, dateTo } = useDashboardStore();
+
   const filteredDisputes = useMemo(() => {
     let items = [...mockDisputes];
     if (filter !== 'all') items = items.filter((d) => d.status === filter);
@@ -121,7 +125,7 @@ export default function DisputesPage() {
   // ─── Reports Filtering ──────────────────────────────────────────────────
 
   const filteredReports = useMemo(() => {
-    let items = [...(reports as Report[])];
+    let items = filterByDateRange([...(reports as Report[])], dateFrom, dateTo, 'createdAt' as any);
     if (reportStatusFilter !== 'all') items = items.filter((r) => r.status === reportStatusFilter);
     if (reportSearch) {
       const q = reportSearch.toLowerCase();
@@ -134,7 +138,7 @@ export default function DisputesPage() {
       );
     }
     return items;
-  }, [reports, reportStatusFilter, reportSearch]);
+  }, [reports, reportStatusFilter, reportSearch, dateFrom, dateTo]);
 
   const reportTotalPages = Math.ceil(filteredReports.length / ITEMS_PER_PAGE);
   const paginatedReports = filteredReports.slice(
@@ -185,6 +189,8 @@ export default function DisputesPage() {
     ]);
     downloadCSV('reports-export', headers, rows);
   };
+
+  useRegisterExport('/dashboard/disputes', handleExportDisputes);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">

@@ -12,6 +12,8 @@ import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Wallet,
   TrendingUp,
@@ -247,8 +249,9 @@ export default function PaymentsPage() {
 
   // ─── Filtered Transactions ──────────────────────────────────────────────
 
+  const { dateFrom, dateTo } = useDashboardStore();
   const filtered = useMemo(() => {
-    let items = [...transactions];
+    let items = filterByDateRange([...transactions], dateFrom, dateTo, 'createdAt' as any);
     if (activeTab === 'Payouts') items = items.filter((t) => t.type === 'payout' || t.type === 'withdrawal');
     else if (activeTab === 'Platform Earnings') items = items.filter((t) => t.type === 'earning');
     if (searchQuery) {
@@ -264,7 +267,7 @@ export default function PaymentsPage() {
     if (typeFilter) items = items.filter((t) => t.type === typeFilter);
     if (statusFilter) items = items.filter((t) => t.status === statusFilter);
     return items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [transactions, activeTab, searchQuery, typeFilter, statusFilter]);
+  }, [transactions, activeTab, searchQuery, typeFilter, statusFilter, dateFrom, dateTo]);
 
   const totalPages = Math.ceil(filtered.length / perPage);
   const paginated = filtered.slice((currentPage - 1) * perPage, currentPage * perPage);
@@ -281,6 +284,8 @@ export default function PaymentsPage() {
     ]);
     downloadCSV('payments-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/payments', handleExportTransactions);
 
   // ─── Filtered Withdrawals (for Payouts tab) ─────────────────────────────
 

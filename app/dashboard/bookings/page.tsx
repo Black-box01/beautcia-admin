@@ -13,6 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Calendar, DollarSign, TrendingUp, Clock, Search, Download,
   RefreshCw, ChevronLeft, ChevronRight, Filter, Eye, XCircle, AlertTriangle
@@ -127,8 +129,9 @@ function BookingsContent() {
   });
 
   // Apply filters
+  const { dateFrom, dateTo } = useDashboardStore();
   const filteredBookings = useMemo(() => {
-    let result = Array.isArray(allBookings) ? allBookings : [];
+    let result = filterByDateRange(Array.isArray(allBookings) ? allBookings : [], dateFrom, dateTo, 'createdAt' as any);
 
     // URL status filter
     if (statusFilter) {
@@ -162,7 +165,7 @@ function BookingsContent() {
       );
     }
     return result;
-  }, [allBookings, statusFilter, searchQuery, businessFilter, statusDropdown, paymentFilter]);
+  }, [allBookings, statusFilter, searchQuery, businessFilter, statusDropdown, paymentFilter, dateFrom, dateTo]);
 
   // Unique businesses for filter dropdown
   const uniqueBusinesses = useMemo(() => {
@@ -275,6 +278,8 @@ function BookingsContent() {
     ]);
     downloadCSV('bookings-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/bookings', handleExportBookings);
 
   const handleEdit = (booking: Booking) => {
     setSelectedBooking(booking);

@@ -11,6 +11,8 @@ import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn, formatDate } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -90,8 +92,9 @@ export default function StaffPage() {
       .sort((a: any, b: any) => a.name.localeCompare(b.name));
   }, [allBusinesses]);
 
+  const { dateFrom, dateTo } = useDashboardStore();
   const filtered = useMemo(() => {
-    let result = [...staff];
+    let result = filterByDateRange([...staff], dateFrom, dateTo, 'createdAt' as any);
     if (search) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -106,7 +109,7 @@ export default function StaffPage() {
     if (statusFilter === 'available') result = result.filter((s) => s.isAvailable);
     if (statusFilter === 'unavailable') result = result.filter((s) => !s.isAvailable);
     return result;
-  }, [staff, search, businessFilter, statusFilter]);
+  }, [staff, search, businessFilter, statusFilter, dateFrom, dateTo]);
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginated = filtered.slice((page - 1) * itemsPerPage, page * itemsPerPage);
@@ -205,6 +208,8 @@ export default function StaffPage() {
     ]);
     downloadCSV('staff-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/staff', handleExportStaff);
 
   const onSubmitForm = (data: Partial<Staff>) => {
     const formattedData = {

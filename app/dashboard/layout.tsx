@@ -12,7 +12,10 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
+import { useDashboardStore } from '@/lib/dashboard-store';
 import { apiClient } from '@/lib/api-client';
+import { DateRangePicker } from '@/components/ui/date-range-picker';
+import { NotificationBell } from '@/components/ui/notification-bell';
 
 // Primary navigation items matching the new design
 const primaryNavigation = [
@@ -120,6 +123,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const { user, token, logout, setAuth, _hasHydrated } = useAuthStore();
+  const exportRegistry = useDashboardStore((s) => s.exportRegistry);
 
   const isAuthorized = useMemo(() => {
     if (!user) return false;
@@ -500,24 +504,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
           <div className="flex items-center gap-4">
             {/* Date Range */}
-            <div className="hidden md:flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-[#d2c4b5]/50 shadow-sm text-xs text-[#5f5e5e]">
-              <Calendar className="w-4 h-4" />
-              <span>Jan 20 – Jan 26, 2025</span>
-              <ChevronDown className="w-4 h-4" />
-            </div>
+            <DateRangePicker />
             {/* Export Button */}
             <button
-              onClick={() => router.push('/dashboard')}
-              className="hidden md:flex items-center gap-2 bg-[#B28B53] text-white px-6 py-2 rounded-lg text-xs font-semibold hover:brightness-110 transition-all active:scale-95"
+              onClick={() => {
+                const currentExport = exportRegistry[decodeURIComponent(pathname)];
+                if (currentExport) currentExport();
+              }}
+              disabled={!exportRegistry[decodeURIComponent(pathname)]}
+              className={cn(
+                'hidden md:flex items-center gap-2 px-6 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95',
+                exportRegistry[decodeURIComponent(pathname)]
+                  ? 'bg-[#B28B53] text-white hover:brightness-110'
+                  : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+              )}
             >
               <Download className="w-4 h-4" />
               Export
             </button>
             {/* Notifications */}
-            <div className="relative cursor-pointer">
-              <Bell className="w-5 h-5 text-[#5f5e5e] hover:text-[#795825] transition-colors" />
-              <span className="absolute -top-1 -right-1 w-2 h-2 bg-[#ba1a1a] rounded-full"></span>
-            </div>
+            <NotificationBell />
           </div>
         </header>
 

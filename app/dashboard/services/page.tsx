@@ -11,6 +11,8 @@ import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Sparkles, CheckCircle2, PauseCircle, LayoutGrid, Wallet, Search,
   ChevronLeft, ChevronRight, Edit, Trash2, TrendingUp,
@@ -141,8 +143,9 @@ export default function ServicesPage() {
     return { total, active, inactive, categories, avgPrice, categoryBreakdown };
   }, [services]);
 
+  const { dateFrom, dateTo } = useDashboardStore();
   const filtered = useMemo(() => {
-    let items = [...services];
+    let items = filterByDateRange([...services], dateFrom, dateTo, 'createdAt' as any);
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       items = items.filter(
@@ -157,7 +160,7 @@ export default function ServicesPage() {
     if (statusFilter === 'active') items = items.filter((s) => s.price > 0);
     if (statusFilter === 'inactive') items = items.filter((s) => s.price <= 0);
     return items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [services, searchQuery, categoryFilter, statusFilter]);
+  }, [services, searchQuery, categoryFilter, statusFilter, dateFrom, dateTo]);
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -224,6 +227,8 @@ export default function ServicesPage() {
     ]);
     downloadCSV('services-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/services', handleExportServices);
 
   return (
     <div className="space-y-6">

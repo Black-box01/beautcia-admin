@@ -7,6 +7,7 @@ import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { downloadCSV, downloadMultiSectionCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
 import { StatsCard } from '@/components/ui/stats-card';
 import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3, Download } from 'lucide-react';
 import {
@@ -387,6 +388,8 @@ export default function DashboardPage() {
     downloadMultiSectionCSV('dashboard-summary', sections);
     setExportDropdownOpen(false);
   };
+
+  useRegisterExport('/dashboard', handleExportAll);
 
   // Export menu items
   const exportMenuItems = [

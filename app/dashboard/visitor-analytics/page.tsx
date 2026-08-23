@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { apiClient } from '@/lib/api-client';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
 
 const SITE_OPTIONS = [
   { value: 'all', label: 'All Sites' },
@@ -148,6 +149,8 @@ export default function VisitorAnalyticsPage() {
     ]);
     downloadCSV(`leads-${siteId}`, headers, rows);
   };
+
+  useRegisterExport('/dashboard/visitor-analytics', exportLeadsCSV);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">

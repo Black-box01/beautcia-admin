@@ -12,6 +12,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Building2, CheckCircle2, XCircle, Star, Wallet,
   Search, RefreshCw, ChevronLeft, ChevronRight,
@@ -174,8 +176,9 @@ export default function BusinessesPage() {
   // Filter
   const isProfileComplete = (b: Business) => !b._isIncompleteProfile && !b.id.startsWith('user_');
 
+  const { dateFrom, dateTo } = useDashboardStore();
   const filteredBusinesses = useMemo(() => {
-    let result = [...mergedBusinesses];
+    let result = filterByDateRange([...mergedBusinesses], dateFrom, dateTo, 'createdAt' as any);
     if (profileFilter === 'complete') result = result.filter((b: Business) => isProfileComplete(b));
     if (profileFilter === 'incomplete') result = result.filter((b: Business) => !isProfileComplete(b));
     if (verifiedFilter === 'verified') result = result.filter((b: Business) => b.confirmed);
@@ -190,7 +193,7 @@ export default function BusinessesPage() {
       );
     }
     return result;
-  }, [mergedBusinesses, profileFilter, verifiedFilter, searchQuery]);
+  }, [mergedBusinesses, profileFilter, verifiedFilter, searchQuery, dateFrom, dateTo]);
 
   // Pagination
   const totalPages = Math.ceil(filteredBusinesses.length / itemsPerPage);
@@ -305,6 +308,8 @@ export default function BusinessesPage() {
     ]);
     downloadCSV('vendors-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/businesses', handleExportBusinesses);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">

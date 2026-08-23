@@ -10,6 +10,8 @@ import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatDate, formatCurrency, cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Users, UserCheck, Building2, Shield, ShieldCheck,
   Search, RefreshCw, Plus, ChevronLeft, ChevronRight,
@@ -131,8 +133,9 @@ export default function UsersPage() {
     },
   });
 
+  const { dateFrom, dateTo } = useDashboardStore();
   const filteredUsers = useMemo(() => {
-    let result = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
+    let result = filterByDateRange(users.filter((u: User) => u.email !== 'onyevid@gmail.com'), dateFrom, dateTo, 'createdAt' as any);
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       result = result.filter((u: User) =>
@@ -146,7 +149,7 @@ export default function UsersPage() {
     if (verifiedFilter === 'verified') result = result.filter((u: User) => u.isEmailVerified);
     else if (verifiedFilter === 'pending') result = result.filter((u: User) => !u.isEmailVerified);
     return result;
-  }, [users, searchQuery, roleFilter, verifiedFilter]);
+  }, [users, searchQuery, roleFilter, verifiedFilter, dateFrom, dateTo]);
 
   const stats = useMemo(() => {
     const all = users.filter((u: User) => u.email !== 'onyevid@gmail.com');
@@ -194,6 +197,8 @@ export default function UsersPage() {
     ]);
     downloadCSV('users-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/users', handleExportUsers);
 
   useEffect(() => { setCurrentPage(1); }, [searchQuery, roleFilter, verifiedFilter, itemsPerPage]);
 

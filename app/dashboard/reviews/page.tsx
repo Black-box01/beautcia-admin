@@ -6,6 +6,8 @@ import { useForm } from 'react-hook-form';
 import { apiClient } from '@/lib/api-client';
 import { cn, formatDate } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -73,8 +75,9 @@ export default function ReviewsPage() {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [reviews]);
 
+  const { dateFrom, dateTo } = useDashboardStore();
   const filtered = useMemo(() => {
-    let result = [...(reviews as Review[])];
+    let result = filterByDateRange([...(reviews as Review[])], dateFrom, dateTo, 'createdAt' as any);
     if (search) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -88,7 +91,7 @@ export default function ReviewsPage() {
     if (businessFilter) result = result.filter((r) => r.businessId === businessFilter);
     if (ratingFilter) result = result.filter((r) => r.rating === Number(ratingFilter));
     return result;
-  }, [reviews, search, businessFilter, ratingFilter]);
+  }, [reviews, search, businessFilter, ratingFilter, dateFrom, dateTo]);
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginated = filtered.slice((page - 1) * itemsPerPage, page * itemsPerPage);
@@ -224,6 +227,8 @@ export default function ReviewsPage() {
     ]);
     downloadCSV('reviews-report', headers, rows);
   };
+
+  useRegisterExport('/dashboard/reviews', handleExportReviews);
 
   return (
     <div className="space-y-6">
