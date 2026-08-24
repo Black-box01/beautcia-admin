@@ -319,11 +319,39 @@ export default function SupportPage() {
           <div className="col-span-12 lg:col-span-4 bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden flex flex-col">
             {/* Search */}
             <div className="px-4 py-3 border-b border-[#d2c4b5]/10">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-[#0b1c30]">Conversations</h2>
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-sm font-semibold text-[#0b1c30]">
+                  {viewMode === 'conversations' ? 'Conversations' : 'All Messages'}
+                </h2>
                 <span className="text-xs text-[#807568]">
-                  {filteredConversations.length} users · {filteredConversations.reduce((sum, c) => sum + c.totalMessages, 0)} msgs
+                  {viewMode === 'conversations'
+                    ? `${filteredConversations.length} users · ${filteredConversations.reduce((sum, c) => sum + c.totalMessages, 0)} msgs`
+                    : `${filteredMessages.length} messages`
+                  }
                 </span>
+              </div>
+              {/* View Toggle */}
+              <div className="flex items-center gap-1 mb-3 p-0.5 bg-[#f8f9ff] rounded-lg border border-[#d2c4b5]/20">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('conversations')}
+                  className={cn(
+                    'flex-1 py-1.5 rounded-md text-xs font-medium transition-colors',
+                    viewMode === 'conversations' ? 'bg-white text-[#795825] shadow-sm' : 'text-[#807568] hover:text-[#5f5e5e]'
+                  )}
+                >
+                  By Thread
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('messages')}
+                  className={cn(
+                    'flex-1 py-1.5 rounded-md text-xs font-medium transition-colors',
+                    viewMode === 'messages' ? 'bg-white text-[#795825] shadow-sm' : 'text-[#807568] hover:text-[#5f5e5e]'
+                  )}
+                >
+                  All Messages
+                </button>
               </div>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
@@ -351,85 +379,131 @@ export default function SupportPage() {
               )}
             </div>
           
-            {/* Conversation List */}
+            {/* List Area */}
             <div className="flex-1 overflow-y-auto max-h-[480px]">
-              {filteredPaginatedConvs.length === 0 ? (
-                <div className="p-6 text-center text-[#807568] text-sm">
-                  {kpiFilter !== 'all' ? `No ${kpiFilterLabels[kpiFilter].toLowerCase()} found` : 'No conversations found'}
-                </div>
-              ) : (
-                filteredPaginatedConvs.map((conv) => (
-                  <button
-                    key={conv.userId}
-                    type="button"
-                    onClick={() => setSelectedUserId(conv.userId)}
-                    className={cn(
-                      'w-full flex items-start gap-3 px-4 py-3 text-left transition-colors border-b border-[#d2c4b5]/5',
-                      conv.userId === selectedUserId
-                        ? 'bg-[#B28B53]/10 border-l-2 border-l-[#795825]'
-                        : 'hover:bg-[#f8f9ff]'
-                    )}
-                  >
-                    <div className="h-10 w-10 flex items-center justify-center rounded-full bg-[#B28B53]/10 text-[#795825] text-sm font-semibold flex-shrink-0">
-                      {getInitial(conv.name)}
+              {viewMode === 'conversations' ? (
+                <>
+                  {/* Conversation List (grouped by user) */}
+                  {filteredPaginatedConvs.length === 0 ? (
+                    <div className="p-6 text-center text-[#807568] text-sm">
+                      {kpiFilter !== 'all' ? `No ${kpiFilterLabels[kpiFilter].toLowerCase()} found` : 'No conversations found'}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-[#0b1c30] truncate">{conv.name}</p>
-                        <span className="text-[10px] text-[#807568] whitespace-nowrap">
-                          {formatDate(conv.lastMessage.timestamp)}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-[#5f5e5e] truncate">{conv.lastMessage.message}</p>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#B28B53]/10 text-[#795825] text-[10px] font-semibold">
-                          {conv.totalMessages} {conv.totalMessages === 1 ? 'msg' : 'msgs'}
-                        </span>
-                        {conv.unreadCount > 0 && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] font-semibold">
-                            {conv.unreadCount} unread
-                          </span>
+                  ) : (
+                    filteredPaginatedConvs.map((conv) => (
+                      <button
+                        key={conv.userId}
+                        type="button"
+                        onClick={() => setSelectedUserId(conv.userId)}
+                        className={cn(
+                          'w-full flex items-start gap-3 px-4 py-3 text-left transition-colors border-b border-[#d2c4b5]/5',
+                          conv.userId === selectedUserId
+                            ? 'bg-[#B28B53]/10 border-l-2 border-l-[#795825]'
+                            : 'hover:bg-[#f8f9ff]'
                         )}
-                        <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold', priorityColors[conv.lastMessage.priority] || 'bg-gray-100 text-gray-600')}>
-                          {conv.lastMessage.priority}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                ))
+                      >
+                        <div className="h-10 w-10 flex items-center justify-center rounded-full bg-[#B28B53]/10 text-[#795825] text-sm font-semibold flex-shrink-0">
+                          {getInitial(conv.name)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-[#0b1c30] truncate">{conv.name}</p>
+                            <span className="text-[10px] text-[#807568] whitespace-nowrap">
+                              {formatDate(conv.lastMessage.timestamp)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[#5f5e5e] truncate">{conv.lastMessage.message}</p>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#B28B53]/10 text-[#795825] text-[10px] font-semibold">
+                              {conv.totalMessages} {conv.totalMessages === 1 ? 'msg' : 'msgs'}
+                            </span>
+                            {conv.unreadCount > 0 && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] font-semibold">
+                                {conv.unreadCount} unread
+                              </span>
+                            )}
+                            <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold', priorityColors[conv.lastMessage.priority] || 'bg-gray-100 text-gray-600')}>
+                              {conv.lastMessage.priority}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Flat Message List (all individual messages) */}
+                  {paginatedMessages.length === 0 ? (
+                    <div className="p-6 text-center text-[#807568] text-sm">No messages found</div>
+                  ) : (
+                    paginatedMessages.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleView(m)}
+                        className={cn(
+                          'w-full flex items-start gap-3 px-4 py-3 text-left transition-colors border-b border-[#d2c4b5]/5',
+                          !m.isRead ? 'bg-[#B28B53]/5 hover:bg-[#B28B53]/10' : 'hover:bg-[#f8f9ff]'
+                        )}
+                      >
+                        <div className="h-8 w-8 flex items-center justify-center rounded-full bg-[#B28B53]/10 text-[#795825] text-xs font-semibold flex-shrink-0">
+                          {getInitial(m.user?.name || 'Unknown')}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-[#0b1c30] truncate">{m.user?.name || 'Unknown'}</p>
+                            <span className="text-[10px] text-[#807568] whitespace-nowrap">{formatDate(m.timestamp)}</span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[#5f5e5e] truncate">{m.message}</p>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            {!m.isRead && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] font-semibold">Unread</span>
+                            )}
+                            <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold', priorityColors[m.priority] || 'bg-gray-100 text-gray-600')}>
+                              {m.priority}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </>
               )}
             </div>
 
-            {/* Conversations Pagination */}
-            {filteredConvTotalPages > 1 && (
-              <div className="px-4 py-2 border-t border-[#d2c4b5]/10 flex items-center justify-center gap-1">
-                <button
-                  onClick={() => setConvPage((p) => Math.max(1, p - 1))}
-                  disabled={convPage === 1}
-                  className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5 text-[#795825]" />
-                </button>
-                {Array.from({ length: filteredConvTotalPages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setConvPage(p)}
-                    className={cn(
-                      'w-6 h-6 rounded text-xs font-medium transition-colors',
-                      convPage === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10'
-                    )}
-                  >
-                    {p}
+            {/* Pagination */}
+            {viewMode === 'conversations' ? (
+              filteredConvTotalPages > 1 && (
+                <div className="px-4 py-2 border-t border-[#d2c4b5]/10 flex items-center justify-center gap-1">
+                  <button onClick={() => setConvPage((p) => Math.max(1, p - 1))} disabled={convPage === 1} className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30">
+                    <ChevronLeft className="w-3.5 h-3.5 text-[#795825]" />
                   </button>
-                ))}
-                <button
-                  onClick={() => setConvPage((p) => Math.min(filteredConvTotalPages, p + 1))}
-                  disabled={convPage === filteredConvTotalPages}
-                  className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30"
-                >
-                  <ChevronRight className="w-3.5 h-3.5 text-[#795825]" />
-                </button>
-              </div>
+                  {Array.from({ length: filteredConvTotalPages }, (_, i) => i + 1).map((p) => (
+                    <button key={p} onClick={() => setConvPage(p)} className={cn('w-6 h-6 rounded text-xs font-medium transition-colors', convPage === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10')}>
+                      {p}
+                    </button>
+                  ))}
+                  <button onClick={() => setConvPage((p) => Math.min(filteredConvTotalPages, p + 1))} disabled={convPage === filteredConvTotalPages} className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30">
+                    <ChevronRight className="w-3.5 h-3.5 text-[#795825]" />
+                  </button>
+                </div>
+              )
+            ) : (
+              msgTotalPages > 1 && (
+                <div className="px-4 py-2 border-t border-[#d2c4b5]/10 flex items-center justify-center gap-1">
+                  <button onClick={() => setMsgPage((p) => Math.max(1, p - 1))} disabled={msgPage === 1} className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30">
+                    <ChevronLeft className="w-3.5 h-3.5 text-[#795825]" />
+                  </button>
+                  {Array.from({ length: msgTotalPages }, (_, i) => i + 1).map((p) => (
+                    <button key={p} onClick={() => setMsgPage(p)} className={cn('w-6 h-6 rounded text-xs font-medium transition-colors', msgPage === p ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#B28B53]/10')}>
+                      {p}
+                    </button>
+                  ))}
+                  <button onClick={() => setMsgPage((p) => Math.min(msgTotalPages, p + 1))} disabled={msgPage === msgTotalPages} className="p-1 rounded hover:bg-[#B28B53]/5 disabled:opacity-30">
+                    <ChevronRight className="w-3.5 h-3.5 text-[#795825]" />
+                  </button>
+                </div>
+              )
             )}
           </div>
 
