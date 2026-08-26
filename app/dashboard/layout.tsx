@@ -37,7 +37,7 @@ const secondaryNavigation = [
   { name: 'Staff', href: '/dashboard/staff', icon: UserCog },
   { name: 'Reviews', href: '/dashboard/reviews', icon: Star },
   { name: 'Support', href: '/dashboard/support', icon: MessageSquare },
-  { name: 'Vendor Locations', href: '/dashboard/vendor-locations', icon: MapPin },
+  { name: 'Appointment Locations', href: '/dashboard/vendor-locations', icon: MapPin },
 ];
 
 // Website site groups with collapsible children
@@ -91,7 +91,7 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/staff': 'Staff',
   '/dashboard/reviews': 'Reviews',
   '/dashboard/support': 'Support',
-  '/dashboard/vendor-locations': 'Vendor Locations',
+  '/dashboard/vendor-locations': 'Appointment Locations',
   '/dashboard/settings': 'Settings',
   // Site groups
   '/dashboard/sites': 'Websites',

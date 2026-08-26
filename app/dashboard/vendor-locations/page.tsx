@@ -6,7 +6,7 @@ import { apiClient } from '@/lib/api-client';
 import { cn, formatDate } from '@/lib/utils';
 import {
   MapPin, Navigation, Clock, Building2, User, Search, ExternalLink,
-  ChevronLeft, ChevronRight, CheckCircle2, AlertCircle,
+  ChevronLeft, ChevronRight, CheckCircle2, AlertCircle, UserCircle,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -30,20 +30,51 @@ interface VendorLocation {
   serviceName: string;
 }
 
+interface ClientLocation {
+  id: string;
+  date: string;
+  status: string;
+  clientStartLat: number;
+  clientStartLng: number;
+  clientStartAddress: string;
+  clientStartCity: string;
+  clientStartState: string;
+  clientStartCountry: string;
+  clientStartPostalCode: string;
+  clientStartAccuracy: number;
+  capturedAt: string;
+  clientName: string;
+  clientEmail: string;
+  businessName: string;
+  serviceName: string;
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export default function VendorLocationsPage() {
+export default function AppointmentLocationsPage() {
+  const [activeTab, setActiveTab] = useState<'vendor' | 'client'>('vendor');
   const [search, setSearch] = useState('');
   const [businessFilter, setBusinessFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  const { data: locations = [], isLoading } = useQuery<VendorLocation[]>({
+  const { data: vendorLocations = [], isLoading: isLoadingVendors } = useQuery<VendorLocation[]>({
     queryKey: ['vendor-locations'],
     queryFn: () => apiClient.get('/bookings/admin/vendor-locations').then(res => res.data),
     staleTime: 5 * 60 * 1000,
+    enabled: activeTab === 'vendor',
   });
+
+  const { data: clientLocations = [], isLoading: isLoadingClients } = useQuery<ClientLocation[]>({
+    queryKey: ['client-locations'],
+    queryFn: () => apiClient.get('/bookings/admin/client-locations').then(res => res.data),
+    staleTime: 5 * 60 * 1000,
+    enabled: activeTab === 'client',
+  });
+
+  const locations = activeTab === 'vendor' ? vendorLocations : clientLocations;
+  const isLoading = activeTab === 'vendor' ? isLoadingVendors : isLoadingClients;
 
   // ─── Computed ──────────────────────────────────────────────────────────────
 
@@ -59,19 +90,26 @@ export default function VendorLocationsPage() {
     let items = [...locations];
     if (search) {
       const q = search.toLowerCase();
-      items = items.filter(
-        (l) =>
+      items = items.filter((l) => {
+        const addr = activeTab === 'vendor'
+          ? (l as VendorLocation).vendorStartAddress?.toLowerCase() || ''
+          : (l as ClientLocation).clientStartAddress?.toLowerCase() || '';
+        const city = activeTab === 'vendor'
+          ? (l as VendorLocation).vendorStartCity?.toLowerCase() || ''
+          : (l as ClientLocation).clientStartCity?.toLowerCase() || '';
+        return (
           l.businessName?.toLowerCase().includes(q) ||
           l.clientName?.toLowerCase().includes(q) ||
           l.serviceName?.toLowerCase().includes(q) ||
-          l.vendorStartAddress?.toLowerCase().includes(q) ||
-          l.vendorStartCity?.toLowerCase().includes(q)
-      );
+          addr.includes(q) ||
+          city.includes(q)
+        );
+      });
     }
     if (businessFilter) items = items.filter((l) => l.businessName === businessFilter);
     if (statusFilter) items = items.filter((l) => l.status === statusFilter);
     return items.sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime());
-  }, [locations, search, businessFilter, statusFilter]);
+  }, [locations, search, businessFilter, statusFilter, activeTab]);
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginated = filtered.slice((page - 1) * itemsPerPage, page * itemsPerPage);
@@ -144,17 +182,55 @@ export default function VendorLocationsPage() {
     return pages;
   }, [totalPages, page]);
 
-  const formatAddress = (loc: VendorLocation) => {
-    const parts = [loc.vendorStartAddress, loc.vendorStartCity].filter(Boolean);
+  const formatAddress = (loc: VendorLocation | ClientLocation) => {
+    const addr = activeTab === 'vendor'
+      ? [(loc as VendorLocation).vendorStartAddress, (loc as VendorLocation).vendorStartCity]
+      : [(loc as ClientLocation).clientStartAddress, (loc as ClientLocation).clientStartCity];
+    const parts = addr.filter(Boolean);
     return parts.length > 0 ? parts.join(', ') : 'N/A';
+  };
+
+  const getCoords = (loc: VendorLocation | ClientLocation) => {
+    if (activeTab === 'vendor') {
+      const v = loc as VendorLocation;
+      return { lat: v.vendorStartLat, lng: v.vendorStartLng };
+    }
+    const c = loc as ClientLocation;
+    return { lat: c.clientStartLat, lng: c.clientStartLng };
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[#0b1c30]">Vendor Locations</h1>
-        <p className="text-sm text-[#5f5e5e] mt-1">Security tracking for home service appointments</p>
+      {/* Header with Tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0b1c30]">Appointment Locations</h1>
+          <p className="text-sm text-[#5f5e5e] mt-1">
+            {activeTab === 'vendor' ? 'Vendor location tracking for home service appointments' : 'Client location tracking for dispute resolution'}
+          </p>
+        </div>
+        <div className="flex bg-white border border-[#d2c4b5]/20 rounded-xl p-1 gap-1">
+          <button
+            onClick={() => setActiveTab('vendor')}
+            className={cn(
+              'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+              activeTab === 'vendor' ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#f8f9ff]'
+            )}
+          >
+            <MapPin className="w-4 h-4" />
+            Vendor
+          </button>
+          <button
+            onClick={() => setActiveTab('client')}
+            className={cn(
+              'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+              activeTab === 'client' ? 'bg-[#795825] text-white' : 'text-[#5f5e5e] hover:bg-[#f8f9ff]'
+            )}
+          >
+            <UserCircle className="w-4 h-4" />
+            Client
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -218,7 +294,11 @@ export default function VendorLocationsPage() {
             <div className="p-8 text-center text-[#807568]">
               <MapPin className="mx-auto w-12 h-12 text-[#d2c4b5] mb-3" />
               <p className="text-lg font-medium text-[#0b1c30]">No locations found</p>
-              <p className="text-sm text-[#807568] mt-1">Vendor locations will appear when home service appointments start</p>
+              <p className="text-sm text-[#807568] mt-1">
+                {activeTab === 'vendor'
+                  ? 'Vendor locations will appear when home service appointments start'
+                  : 'Client locations will appear when clients share their location'}
+              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -255,7 +335,7 @@ export default function VendorLocationsPage() {
                       <td className="px-6 py-4">
                         <p className="text-sm text-[#5f5e5e] max-w-[200px] truncate">{formatAddress(loc)}</p>
                         <p className="text-[10px] text-[#807568] mt-0.5 font-mono">
-                          {loc.vendorStartLat.toFixed(4)}, {loc.vendorStartLng.toFixed(4)}
+                          {getCoords(loc).lat.toFixed(4)}, {getCoords(loc).lng.toFixed(4)}
                         </p>
                       </td>
                       <td className="px-6 py-4">
@@ -275,7 +355,7 @@ export default function VendorLocationsPage() {
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end">
                           <a
-                            href={`https://www.google.com/maps?q=${loc.vendorStartLat},${loc.vendorStartLng}`}
+                            href={`https://www.google.com/maps?q=${getCoords(loc).lat},${getCoords(loc).lng}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-[#795825] text-white rounded-lg text-xs font-semibold hover:bg-[#6a4d20] transition-colors"

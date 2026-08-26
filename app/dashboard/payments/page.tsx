@@ -59,7 +59,7 @@ interface Withdrawal {
   accountNumber: string;
   bankName: string;
   createdAt: string;
-  business?: { name: string; email?: string; phone?: string };
+  business?: { name: string; email?: string; phone?: string; balance?: number; id?: string };
 }
 
 interface WithdrawalFormValues {
@@ -247,6 +247,17 @@ export default function PaymentsPage() {
     };
   }, [transactions, withdrawals]);
 
+  // Total vendor wallet balance from withdrawal data (sum of unique businesses' balances)
+  const totalVendorBalance = useMemo(() => {
+    const seen = new Set<string>();
+    return withdrawals.reduce((sum, w) => {
+      const bizId = w.business?.id || w.businessId;
+      if (seen.has(bizId)) return sum;
+      seen.add(bizId);
+      return sum + (w.business?.balance ?? 0);
+    }, 0);
+  }, [withdrawals]);
+
   // ─── Filtered Transactions ──────────────────────────────────────────────
 
   const { dateFrom, dateTo } = useDashboardStore();
@@ -398,8 +409,8 @@ export default function PaymentsPage() {
             </div>
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Available Balance</span>
           </div>
-          <h3 className="text-xl font-bold text-slate-900">{formatNaira(metrics.earnings)}</h3>
-          <p className="text-[11px] text-slate-400 mt-1">In platform wallet</p>
+          <h3 className="text-xl font-bold text-slate-900">{formatNaira(totalVendorBalance)}</h3>
+          <p className="text-[11px] text-slate-400 mt-1">Across vendor wallets</p>
         </div>
       </div>
 
@@ -466,6 +477,19 @@ export default function PaymentsPage() {
                               {formatNaira(w.amount)} to {w.accountName} • {w.bankName} • {w.accountNumber}
                             </p>
                             <p className="text-[10px] text-slate-400 mt-0.5">{formatDate(w.createdAt)}</p>
+                            <div className="flex items-center gap-3 mt-1.5">
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                Wallet: {formatNaira(w.business?.balance ?? 0)}
+                              </span>
+                              <span className={cn(
+                                'text-[10px] font-bold px-1.5 py-0.5 rounded',
+                                (w.business?.balance ?? 0) >= 0
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-red-50 text-red-700'
+                              )}>
+                                {(w.business?.balance ?? 0) >= 0 ? 'Eligible' : 'Insufficient'}
+                              </span>
+                            </div>
                           </div>
                           <div className="flex gap-2 ml-4">
                             <button
@@ -522,7 +546,7 @@ export default function PaymentsPage() {
                     <table className="w-full text-left">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50/50">
-                          {['Business', 'Amount', 'Account', 'Bank', 'Status', 'Date', ...(isSuperAdmin ? ['Actions'] : [])].map((h) => (
+                          {['Business', 'Amount', 'Wallet Balance', 'Account', 'Bank', 'Status', 'Date', ...(isSuperAdmin ? ['Actions'] : [])].map((h) => (
                             <th key={h} className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
                           ))}
                         </tr>
@@ -530,7 +554,7 @@ export default function PaymentsPage() {
                       <tbody className="divide-y divide-slate-100">
                         {paginatedWithdrawals.length === 0 ? (
                           <tr>
-                            <td colSpan={isSuperAdmin ? 7 : 6} className="px-6 py-12 text-center text-slate-400 text-sm">
+                            <td colSpan={isSuperAdmin ? 8 : 7} className="px-6 py-12 text-center text-slate-400 text-sm">
                               No withdrawal requests found
                             </td>
                           </tr>
@@ -541,6 +565,9 @@ export default function PaymentsPage() {
                                 <p className="text-sm font-medium text-slate-900">{w.business?.name || 'N/A'}</p>
                               </td>
                               <td className="px-5 py-3 text-sm font-bold text-slate-900">{formatNaira(w.amount)}</td>
+                              <td className="px-5 py-3">
+                                <p className="text-sm font-semibold text-slate-900">{formatNaira(w.business?.balance ?? 0)}</p>
+                              </td>
                               <td className="px-5 py-3">
                                 <p className="text-xs text-slate-700">{w.accountName}</p>
                                 <p className="text-[10px] text-slate-400 font-mono">{w.accountNumber}</p>
