@@ -16,71 +16,6 @@ import {
   PieChart, Pie, Cell, BarChart, Bar
 } from 'recharts';
 
-// Mock fallback data for sections that may not have API data yet
-const fallbackUserGrowthData = [
-  { day: 'Mon', users: 45 },
-  { day: 'Tue', users: 62 },
-  { day: 'Wed', users: 55 },
-  { day: 'Thu', users: 78 },
-  { day: 'Fri', users: 95 },
-  { day: 'Sat', users: 110 },
-  { day: 'Sun', users: 88 },
-];
-
-// Sparkline data for KPI cards
-const usersSparkline = [
-  { value: 30 }, { value: 45 }, { value: 38 }, { value: 55 }, { value: 48 }, { value: 62 }, { value: 70 },
-];
-const bookingsSparkline = [
-  { value: 20 }, { value: 35 }, { value: 28 }, { value: 42 }, { value: 38 }, { value: 50 }, { value: 45 },
-];
-const revenueSparkline = [
-  { value: 40 }, { value: 55 }, { value: 48 }, { value: 65 }, { value: 72 }, { value: 80 }, { value: 85 },
-];
-const conversionSparkline = [
-  { value: 15 }, { value: 22 }, { value: 18 }, { value: 28 }, { value: 25 }, { value: 32 }, { value: 30 },
-];
-
-// Fallback data - used when API doesn't return data
-const fallbackBookingGrowthData = [
-  { month: 'Jan', bookings: 245, completed: 210 },
-  { month: 'Feb', bookings: 312, completed: 278 },
-  { month: 'Mar', bookings: 387, completed: 340 },
-  { month: 'Apr', bookings: 420, completed: 375 },
-  { month: 'May', bookings: 498, completed: 445 },
-  { month: 'Jun', bookings: 556, completed: 498 },
-  { month: 'Jul', bookings: 610, completed: 548 },
-];
-
-const fallbackRevenueData = [
-  { day: 'Mon', amount: 40 },
-  { day: 'Tue', amount: 60 },
-  { day: 'Wed', amount: 45 },
-  { day: 'Thu', amount: 75 },
-  { day: 'Fri', amount: 90 },
-  { day: 'Sat', amount: 55 },
-  { day: 'Sun', amount: 35 },
-];
-
-const fallbackTrafficSources = [
-  { name: 'Organic Search', percentage: 45 },
-  { name: 'Social Media', percentage: 32 },
-  { name: 'Referrals', percentage: 15 },
-  { name: 'Direct Ads', percentage: 8 },
-];
-
-const fallbackDeviceData = [
-  { name: 'iOS Users', value: 68, color: '#B28B53' },
-  { name: 'Android Users', value: 32, color: '#e5eeff' },
-];
-
-
-
-const fallbackDisputeItems = [
-  { id: '#DSP-4921', title: 'Service not as described - Bridal Makeup Package', time: '14 mins ago', priority: 'high' },
-  { id: '#DSP-4910', title: 'Late arrival by vendor - Hair braiding', time: '2 hours ago', priority: 'medium' },
-];
-
 export default function DashboardPage() {
   const { user } = useAuthStore();
   const router = useRouter();
@@ -194,10 +129,10 @@ export default function DashboardPage() {
     return true;
   };
 
-  const rawBookingGrowth = stats?.bookingGrowth?.length ? stats.bookingGrowth : fallbackBookingGrowthData;
+  const rawBookingGrowth = stats?.bookingGrowth || [];
   const bookingGrowthData = hasDateFilter ? rawBookingGrowth.filter((d: any) => monthInRange(d.monthKey || '')) : rawBookingGrowth;
-  const revenueData = stats?.dailyRevenue?.length ? stats.dailyRevenue : fallbackRevenueData;
-  const rawUserGrowth = stats?.userGrowth?.length ? stats.userGrowth : fallbackUserGrowthData;
+  const revenueData = stats?.dailyRevenue || [];
+  const rawUserGrowth = stats?.userGrowth || [];
   const userGrowthData = hasDateFilter ? rawUserGrowth.filter((d: any) => {
     // userGrowth day field is "Mon YYYY" — try to extract monthKey
     const parts = (d.day || '').split(' ');
@@ -208,12 +143,18 @@ export default function DashboardPage() {
     }
     return true;
   }) : rawUserGrowth;
-  const trafficSources = stats?.trafficSources?.length
-    ? stats.trafficSources
-    : fallbackTrafficSources;
+  const trafficSources = stats?.trafficSources || [];
   const deviceData = stats?.deviceBreakdown?.length
-    ? stats.deviceBreakdown.map((d: any, i: number) => ({ ...d, color: i === 0 ? '#B28B53' : '#e5eeff' }))
-    : fallbackDeviceData;
+    ? (() => {
+        const total = stats.deviceBreakdown.reduce((sum: number, d: any) => sum + (d.value || 0), 0);
+        return stats.deviceBreakdown.map((d: any, i: number) => ({
+          ...d,
+          value: total > 0 ? Math.round((d.value / total) * 100) : 0,
+          rawCount: d.value,
+          color: i === 0 ? '#B28B53' : i === 1 ? '#e5eeff' : i === 2 ? '#9A7540' : '#d2c4b5',
+        }));
+      })()
+    : [];
   const cityPerformance = stats?.cityPerformance?.length
     ? stats.cityPerformance.map((c: any) => ({
         name: c.name,
@@ -229,7 +170,18 @@ export default function DashboardPage() {
         time: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : 'Recently',
         priority: d.status === 'open' ? 'high' : 'medium',
       }))
-    : fallbackDisputeItems;
+    : [];
+
+  // ─── Derive sparkline data from real API data (last 7 points) ───
+  const usersSparkline = userGrowthData.length > 0
+    ? userGrowthData.slice(-7).map((d: any) => ({ value: d.users || 0 }))
+    : [];
+  const bookingsSparkline = bookingGrowthData.length > 0
+    ? bookingGrowthData.slice(-7).map((d: any) => ({ value: d.bookings || 0 }))
+    : [];
+  const revenueSparkline = revenueData.length > 0
+    ? revenueData.slice(-7).map((d: any) => ({ value: d.amount || 0 }))
+    : [];
 
   // ─── KPI computations (must come before funnel which references them) ───
   const totalUsers = Math.max(0, filteredUsers.length - (hasDateFilter ? 0 : 1));
@@ -301,8 +253,8 @@ export default function DashboardPage() {
       ];
 
   // Trend percentages from API
-  const usersTrend = stats?.trends?.usersGrowth || { value: '12.5%', isPositive: true };
-  const bookingsTrend = stats?.trends?.bookingsGrowth || { value: '15.3%', isPositive: true };
+  const usersTrend = stats?.trends?.usersGrowth || { value: '0%', isPositive: true };
+  const bookingsTrend = stats?.trends?.bookingsGrowth || { value: '0%', isPositive: true };
 
   // Format revenue with appropriate unit (no forced millions)
   const formatRevenue = (amount: number): string => {
@@ -557,43 +509,43 @@ export default function DashboardPage() {
           title="Clients"
           value={clientCount.toLocaleString()}
           icon={UserCheck}
-          trend={{ value: '8.3%', isPositive: true, label: 'vs last month' }}
-          sparklineData={bookingsSparkline}
+          trend={{ value: '0%', isPositive: true, label: 'vs last month' }}
+          sparklineData={usersSparkline}
         />
         <StatsCard
           title="Businesses (Complete)"
           value={completeCount.toLocaleString()}
           icon={Building2}
-          trend={{ value: '5.1%', isPositive: true, label: 'vs last month' }}
-          sparklineData={revenueSparkline}
+          trend={{ value: '0%', isPositive: true, label: 'vs last month' }}
+          sparklineData={bookingsSparkline}
         />
         <StatsCard
           title="Businesses (Incomplete)"
           value={incompleteCount.toLocaleString()}
           icon={Building}
-          trend={{ value: '2.4%', isPositive: false, label: 'pending completion' }}
-          sparklineData={conversionSparkline}
+          trend={{ value: '0%', isPositive: false, label: 'pending completion' }}
+          sparklineData={bookingsSparkline}
         />
         <StatsCard
           title="Admins"
           value={adminCount.toLocaleString()}
           icon={Shield}
           trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
-          sparklineData={usersSparkline}
+          sparklineData={[]}
         />
         <StatsCard
           title="Marketers"
           value={marketerCount.toLocaleString()}
           icon={Megaphone}
           trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
-          sparklineData={usersSparkline}
+          sparklineData={[]}
         />
         <StatsCard
           title="Super Admins"
           value={superAdminCount.toLocaleString()}
           icon={ShieldCheck}
           trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
-          sparklineData={usersSparkline}
+          sparklineData={[]}
         />
       </div>
 
@@ -610,21 +562,21 @@ export default function DashboardPage() {
           title="Completed Bookings"
           value={completedBookings.toLocaleString()}
           icon={CheckCircle}
-          trend={{ value: '12.8%', isPositive: true, label: 'vs last month' }}
-          sparklineData={revenueSparkline}
+          trend={{ value: '0%', isPositive: true, label: 'vs last month' }}
+          sparklineData={bookingsSparkline}
         />
         <StatsCard
           title="Total Revenue"
           value={hasDateFilter ? (totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60') : (revenueTotal > 0 ? formatRevenue(revenueTotal) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60')}
           icon={DollarSign}
-          trend={{ value: '20.4%', isPositive: true, label: 'vs last month' }}
+          trend={{ value: '0%', isPositive: true, label: 'vs last month' }}
           sparklineData={revenueSparkline}
         />
         <StatsCard
           title="New Users"
           value={newUsersCount.toLocaleString()}
           icon={UserPlus}
-          trend={{ value: '8.7%', isPositive: true, label: 'last 30 days' }}
+          trend={{ value: '0%', isPositive: true, label: 'last 30 days' }}
           sparklineData={usersSparkline}
         />
       </div>
@@ -861,6 +813,9 @@ export default function DashboardPage() {
             <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Device Breakdown</h4>
           </div>
           <div className="flex-1 flex items-center justify-center py-2">
+            {deviceData.length === 0 ? (
+              <p className="text-xs text-[#807568] text-center">No device data available yet.</p>
+            ) : (
             <div className="relative w-28 h-28">
               <PieChart width={112} height={112}>
                 <Pie
@@ -883,7 +838,9 @@ export default function DashboardPage() {
                 <span className="text-[8px] text-[#807568] uppercase">{deviceData[0]?.name || 'N/A'}</span>
               </div>
             </div>
+            )}
           </div>
+          {deviceData.length > 0 && (
           <div className="mt-4 space-y-2">
             {deviceData.map((d: any) => (
               <div key={d.name} className="flex items-center justify-between">
@@ -891,10 +848,11 @@ export default function DashboardPage() {
                   <div className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} />
                   <span className="text-xs font-medium text-[#0b1c30]">{d.name}</span>
                 </div>
-                <span className="text-xs font-bold text-[#0b1c30]">{d.value}%</span>
+                <span className="text-xs font-bold text-[#0b1c30]">{d.rawCount !== undefined ? `${d.rawCount.toLocaleString()} (${d.value}%)` : `${d.value}%`}</span>
               </div>
             ))}
           </div>
+          )}
         </div>
       </div>
 

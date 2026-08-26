@@ -8,7 +8,7 @@ import {
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
   TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
-  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp, Eye
+  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp, Eye, FileText
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -38,6 +38,7 @@ const secondaryNavigation = [
   { name: 'Reviews', href: '/dashboard/reviews', icon: Star },
   { name: 'Support', href: '/dashboard/support', icon: MessageSquare },
   { name: 'Appointment Locations', href: '/dashboard/vendor-locations', icon: MapPin },
+  { name: 'Audit Logs', href: '/dashboard/audit-logs', icon: FileText },
 ];
 
 // Website site groups with collapsible children
@@ -96,6 +97,7 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/reviews': 'Reviews',
   '/dashboard/support': 'Support',
   '/dashboard/vendor-locations': 'Appointment Locations',
+  '/dashboard/audit-logs': 'Audit Logs',
   '/dashboard/settings': 'Settings',
   // Site groups
   '/dashboard/sites': 'Websites',

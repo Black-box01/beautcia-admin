@@ -7,7 +7,7 @@ import { useAuthStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import {
   User, Lock, Bell, Settings as SettingsIcon, Camera, Eye, EyeOff,
-  Save, Shield, Laptop, Moon, Sun, ChevronDown,
+  Save, ChevronDown,
 } from 'lucide-react';
 
 type TabKey = 'profile' | 'security' | 'notifications' | 'system';
@@ -59,7 +59,6 @@ export default function SettingsPage() {
     currency: 'NGN',
     language: 'en',
     timezone: 'Africa/Lagos',
-    theme: 'light' as 'light' | 'dark',
   });
 
   const user = useAuthStore((s) => s.user);
@@ -268,85 +267,53 @@ export default function SettingsPage() {
 
       {activeTab === 'security' && (
         <section className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Change Password */}
-            <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5f5e5e] mb-6">Change Password</h3>
-              <div className="space-y-5">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#5f5e5e]">Current Password</label>
-                  <div className="relative">
-                    <input
-                      type={showCurrentPassword ? 'text' : 'password'}
-                      value={passwordForm.currentPassword}
-                      onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
-                      className="w-full p-3 pr-10 border border-[#d2c4b5]/30 rounded-lg text-sm text-[#0b1c30] focus:border-[#795825] outline-none transition-all"
-                      placeholder="••••••••"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f5e5e] hover:text-[#795825]"
-                    >
-                      {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#5f5e5e]">New Password</label>
-                  <div className="relative">
-                    <input
-                      type={showNewPassword ? 'text' : 'password'}
-                      value={passwordForm.newPassword}
-                      onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
-                      className="w-full p-3 pr-10 border border-[#d2c4b5]/30 rounded-lg text-sm text-[#0b1c30] focus:border-[#795825] outline-none transition-all"
-                      placeholder="••••••••"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f5e5e] hover:text-[#795825]"
-                    >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-                <button
-                  onClick={handleUpdatePassword}
-                  className="w-full bg-[#795825] text-white py-3 rounded-lg text-xs font-semibold uppercase tracking-wide hover:bg-[#5f410f] transition-colors"
-                >
-                  Update Password
-                </button>
-              </div>
-            </div>
-
-            {/* Authentication & Sessions */}
-            <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5f5e5e] mb-6">Authentication</h3>
-
-              {/* 2FA Toggle */}
-              <div className="flex items-center justify-between p-4 bg-[#f8f9ff] rounded-lg mb-6">
-                <div>
-                  <p className="text-sm font-semibold text-[#0b1c30]">Two-Factor Authentication</p>
-                  <p className="text-[11px] text-[#5f5e5e] mt-0.5">Add an extra layer of security</p>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" className="sr-only peer" defaultChecked />
-                  <div className="w-11 h-6 bg-[#d2c4b5]/40 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#795825]"></div>
-                </label>
-              </div>
-
-              {/* Active Sessions */}
-              <div className="mt-auto">
-                <p className="text-[11px] font-medium text-[#5f5e5e] mb-3">Active Sessions</p>
-                <div className="flex items-center justify-between py-3 border-b border-[#d2c4b5]/20">
-                  <div className="flex items-center gap-3">
-                    <Laptop className="w-4 h-4 text-[#795825]" />
-                    <span className="text-sm text-[#0b1c30]">Current Device</span>
-                  </div>
-                  <span className="text-[10px] text-[#795825] font-bold uppercase">Active</span>
+          <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5f5e5e] mb-6">Change Password</h3>
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-[#5f5e5e]">Current Password</label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    value={passwordForm.currentPassword}
+                    onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
+                    className="w-full p-3 pr-10 border border-[#d2c4b5]/30 rounded-lg text-sm text-[#0b1c30] focus:border-[#795825] outline-none transition-all"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f5e5e] hover:text-[#795825]"
+                  >
+                    {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-[#5f5e5e]">New Password</label>
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={passwordForm.newPassword}
+                    onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+                    className="w-full p-3 pr-10 border border-[#d2c4b5]/30 rounded-lg text-sm text-[#0b1c30] focus:border-[#795825] outline-none transition-all"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f5e5e] hover:text-[#795825]"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <button
+                onClick={handleUpdatePassword}
+                className="w-full bg-[#795825] text-white py-3 rounded-lg text-xs font-semibold uppercase tracking-wide hover:bg-[#5f410f] transition-colors"
+              >
+                Update Password
+              </button>
             </div>
           </div>
         </section>
@@ -456,41 +423,6 @@ export default function SettingsPage() {
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5f5e5e] pointer-events-none" />
                 </div>
-              </div>
-            </div>
-
-            {/* Appearance */}
-            <div className="mt-8 pt-6 border-t border-[#d2c4b5]/20">
-              <h4 className="text-sm font-semibold text-[#0b1c30] mb-4">Appearance</h4>
-              <div className="flex gap-4">
-                <button
-                  onClick={() => setSystemPrefs((prev) => ({ ...prev, theme: 'light' }))}
-                  className={cn(
-                    'flex items-center gap-3 p-4 rounded-lg border-2 transition-all',
-                    systemPrefs.theme === 'light'
-                      ? 'border-[#795825] bg-[#f8f9ff]'
-                      : 'border-[#d2c4b5]/30 hover:border-[#795825]/50'
-                  )}
-                >
-                  <Sun className={cn('w-5 h-5', systemPrefs.theme === 'light' ? 'text-[#795825]' : 'text-[#5f5e5e]')} />
-                  <span className={cn('text-sm font-medium', systemPrefs.theme === 'light' ? 'text-[#0b1c30]' : 'text-[#5f5e5e]')}>
-                    Light Mode
-                  </span>
-                </button>
-                <button
-                  onClick={() => setSystemPrefs((prev) => ({ ...prev, theme: 'dark' }))}
-                  className={cn(
-                    'flex items-center gap-3 p-4 rounded-lg border-2 transition-all',
-                    systemPrefs.theme === 'dark'
-                      ? 'border-[#795825] bg-[#f8f9ff]'
-                      : 'border-[#d2c4b5]/30 hover:border-[#795825]/50'
-                  )}
-                >
-                  <Moon className={cn('w-5 h-5', systemPrefs.theme === 'dark' ? 'text-[#795825]' : 'text-[#5f5e5e]')} />
-                  <span className={cn('text-sm font-medium', systemPrefs.theme === 'dark' ? 'text-[#0b1c30]' : 'text-[#5f5e5e]')}>
-                    Dark Mode
-                  </span>
-                </button>
               </div>
             </div>
           </div>
