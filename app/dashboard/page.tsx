@@ -74,12 +74,7 @@ const fallbackDeviceData = [
   { name: 'Android Users', value: 32, color: '#e5eeff' },
 ];
 
-const fallbackCityPerformance = [
-  { name: 'Lagos', revenue: '\u20a65.4M', users: '4,210 Active Users', percentage: 90 },
-  { name: 'Abuja', revenue: '\u20a62.8M', users: '2,150 Active Users', percentage: 50 },
-  { name: 'Port Harcourt', revenue: '\u20a61.9M', users: '1,420 Active Users', percentage: 35 },
-  { name: 'Ibadan', revenue: '\u20a61.2M', users: '980 Active Users', percentage: 22 },
-];
+
 
 const fallbackDisputeItems = [
   { id: '#DSP-4921', title: 'Service not as described - Bridal Makeup Package', time: '14 mins ago', priority: 'high' },
@@ -226,7 +221,7 @@ export default function DashboardPage() {
         users: `${c.users.toLocaleString()} Active Users`,
         percentage: Math.min(Math.round((c.users / (stats.cityPerformance[0]?.users || 1)) * 100), 100),
       }))
-    : fallbackCityPerformance;
+    : [];
   const disputeItems = stats?.recentDisputes?.length
     ? stats.recentDisputes.slice(0, 2).map((d: any) => ({
         id: `#DSP-${d.id?.slice(0, 4) || '0000'}`,
@@ -1020,7 +1015,9 @@ export default function DashboardPage() {
             <button className="text-[#795825] text-xs font-semibold">View Heatmap</button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            {cityPerformance.map((city: any) => (
+            {cityPerformance.length === 0 ? (
+              <p className="col-span-full text-center text-xs text-[#807568] py-6">No city data available yet. City data will appear once users set their location.</p>
+            ) : cityPerformance.map((city: any) => (
               <div key={city.name} className="space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="font-bold text-[#0b1c30]">{city.name}</span>
