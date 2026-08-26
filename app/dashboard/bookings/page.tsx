@@ -17,7 +17,7 @@ import { useRegisterExport } from '@/hooks/use-register-export';
 import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Calendar, DollarSign, TrendingUp, Clock, Search, Download,
-  RefreshCw, ChevronLeft, ChevronRight, Filter, Eye, XCircle, AlertTriangle
+  RefreshCw, ChevronLeft, ChevronRight, Filter, Eye, XCircle, AlertTriangle, Plus
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
@@ -96,6 +96,11 @@ function BookingsContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [deleteConfirm, setDeleteConfirm] = useState<Booking | null>(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addForm, setAddForm] = useState({ clientId: '', serviceId: '', businessId: '', date: '', notes: '', paymentMethod: '' });
+  const [addClients, setAddClients] = useState<any[]>([]);
+  const [addServices, setAddServices] = useState<any[]>([]);
+  const [addBusinesses, setAddBusinesses] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'bookings' | 'declined'>('bookings');
   const [declinedSearch, setDeclinedSearch] = useState('');
   const [declinedPage, setDeclinedPage] = useState(1);
@@ -252,6 +257,26 @@ function BookingsContent() {
     },
   });
 
+  const createBookingMutation = useMutation({
+    mutationFn: async (data: { clientId: string; serviceId: string; date: string; notes?: string; paymentMethod?: string }) => {
+      const res = await apiClient.post('/bookings/admin', data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings-admin'] });
+      setIsAddModalOpen(false);
+      setAddForm({ clientId: '', serviceId: '', businessId: '', date: '', notes: '', paymentMethod: '' });
+    },
+  });
+
+  useEffect(() => {
+    if (isAddModalOpen) {
+      apiClient.get('/users?role=client').then(res => setAddClients(res.data || [])).catch(() => {});
+      apiClient.get('/services').then(res => setAddServices(res.data || [])).catch(() => {});
+      apiClient.get('/businesses').then(res => setAddBusinesses(res.data || [])).catch(() => {});
+    }
+  }, [isAddModalOpen]);
+
   const handleRefresh = async () => {
     try {
       setIsRefreshing(true);
@@ -330,6 +355,13 @@ function BookingsContent() {
           </h3>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-all shadow-md shadow-[#B28B53]/20"
+          >
+            <Plus className="w-4 h-4" />
+            Add Booking
+          </button>
           <button
             onClick={handleRefresh}
             disabled={isRefreshing || isLoading}
@@ -951,6 +983,93 @@ function BookingsContent() {
         isPending={deleteMutation.isPending}
         pendingLabel="Deleting..."
       />
+
+      {/* Add Booking Modal */}
+      <Modal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} title="Add New Booking">
+        <form onSubmit={(e) => { e.preventDefault(); createBookingMutation.mutate({ clientId: addForm.clientId, serviceId: addForm.serviceId, date: addForm.date, notes: addForm.notes, paymentMethod: addForm.paymentMethod }); }} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Client *</label>
+            <select
+              value={addForm.clientId}
+              onChange={(e) => setAddForm({ ...addForm, clientId: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select a client</option>
+              {addClients.map((c: any) => (
+                <option key={c.id} value={c.id}>{c.name || c.email}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Business *</label>
+            <select
+              value={addForm.businessId}
+              onChange={(e) => setAddForm({ ...addForm, businessId: e.target.value })}
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select a business (optional)</option>
+              {addBusinesses.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.name || b.businessName}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Service *</label>
+            <select
+              value={addForm.serviceId}
+              onChange={(e) => setAddForm({ ...addForm, serviceId: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select a service</option>
+              {addServices.map((s: any) => (
+                <option key={s.id} value={s.id}>{s.name}{s.price ? ` - ₦${s.price.toLocaleString()}` : ''}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Date & Time *</label>
+            <input
+              type="datetime-local"
+              value={addForm.date}
+              onChange={(e) => setAddForm({ ...addForm, date: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Payment Method</label>
+            <select
+              value={addForm.paymentMethod}
+              onChange={(e) => setAddForm({ ...addForm, paymentMethod: e.target.value })}
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select payment method</option>
+              <option value="card">Card</option>
+              <option value="cash">Cash</option>
+              <option value="transfer">Transfer</option>
+              <option value="wallet">Wallet</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Notes</label>
+            <textarea
+              value={addForm.notes}
+              onChange={(e) => setAddForm({ ...addForm, notes: e.target.value })}
+              rows={3}
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 resize-none"
+              placeholder="Optional booking notes..."
+            />
+          </div>
+          <div className="flex justify-end gap-3 mt-6">
+            <Button type="button" variant="secondary" onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={createBookingMutation.isPending}>
+              {createBookingMutation.isPending ? 'Creating...' : 'Create Booking'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

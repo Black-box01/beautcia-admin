@@ -16,7 +16,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { RefreshCw } from 'lucide-react';
 import {
   Star, MessageSquare, TrendingUp, Building2, Search, Edit, Trash2,
-  ChevronLeft, ChevronRight, Download,
+  ChevronLeft, ChevronRight, Download, Plus,
 } from 'lucide-react';
 
 interface Review {
@@ -48,6 +48,10 @@ export default function ReviewsPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<Review | null>(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addForm, setAddForm] = useState({ clientId: '', businessId: '', rating: '5', comment: '' });
+  const [allClients, setAllClients] = useState<any[]>([]);
+  const [allBusinesses, setAllBusinesses] = useState<any[]>([]);
 
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm();
@@ -173,6 +177,26 @@ export default function ReviewsPage() {
     },
   });
 
+  const createReviewMutation = useMutation({
+    mutationFn: async (data: { clientId: string; businessId: string; rating: number; comment?: string }) => {
+      const res = await apiClient.post(`/reviews/admin/business/${data.businessId}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reviews-admin'] });
+      setIsAddModalOpen(false);
+      setAddForm({ clientId: '', businessId: '', rating: '5', comment: '' });
+    },
+  });
+
+  // Fetch clients and businesses for add modal
+  useEffect(() => {
+    if (isAddModalOpen) {
+      apiClient.get('/users?role=client').then(res => setAllClients(res.data || [])).catch(() => {});
+      apiClient.get('/businesses').then(res => setAllBusinesses(res.data || [])).catch(() => {});
+    }
+  }, [isAddModalOpen]);
+
   const handleEdit = (review: Review) => {
     setSelectedReview(review);
     setIsEditModalOpen(true);
@@ -241,6 +265,13 @@ export default function ReviewsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-all shadow-md shadow-[#B28B53]/20"
+          >
+            <Plus className="w-4 h-4" />
+            Add Review
+          </button>
           <button
             onClick={handleExportReviews}
             className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#795825] text-sm font-medium text-[#795825] hover:bg-[#B28B53]/5 transition-colors"
@@ -535,6 +566,82 @@ export default function ReviewsPage() {
             <Button type="submit" disabled={updateMutation.isPending}>
               {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
             </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Review Modal */}
+      <Modal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} title="Add Review" size="md">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          createReviewMutation.mutate({
+            clientId: addForm.clientId,
+            businessId: addForm.businessId,
+            rating: parseInt(addForm.rating, 10),
+            comment: addForm.comment || undefined,
+          });
+        }} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Client</label>
+            <select
+              value={addForm.clientId}
+              onChange={(e) => setAddForm(f => ({ ...f, clientId: e.target.value }))}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/50 rounded-xl text-sm focus:outline-none focus:border-[#B28B53] focus:ring-2 focus:ring-[#B28B53]/20"
+            >
+              <option value="">Select a client...</option>
+              {allClients.map((c: any) => (
+                <option key={c.id} value={c.id}>{c.name} ({c.email})</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Business</label>
+            <select
+              value={addForm.businessId}
+              onChange={(e) => setAddForm(f => ({ ...f, businessId: e.target.value }))}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/50 rounded-xl text-sm focus:outline-none focus:border-[#B28B53] focus:ring-2 focus:ring-[#B28B53]/20"
+            >
+              <option value="">Select a business...</option>
+              {allBusinesses.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Rating</label>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setAddForm(f => ({ ...f, rating: String(star) }))}
+                  className="p-1"
+                >
+                  <Star className={`w-7 h-7 ${star <= parseInt(addForm.rating) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Comment</label>
+            <textarea
+              value={addForm.comment}
+              onChange={(e) => setAddForm(f => ({ ...f, comment: e.target.value }))}
+              className="w-full min-h-[100px] px-3 py-2 border border-[#d2c4b5]/50 rounded-xl text-sm focus:outline-none focus:border-[#B28B53] focus:ring-2 focus:ring-[#B28B53]/20"
+              placeholder="Review comment..."
+            />
+          </div>
+          <div className="flex gap-3 justify-end pt-2">
+            <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
+            <button
+              type="submit"
+              disabled={createReviewMutation.isPending || !addForm.clientId || !addForm.businessId}
+              className="px-6 py-2 rounded-xl bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium shadow-lg shadow-[#B28B53]/20 disabled:opacity-50"
+            >
+              {createReviewMutation.isPending ? 'Saving...' : 'Save Review'}
+            </button>
           </div>
         </form>
       </Modal>

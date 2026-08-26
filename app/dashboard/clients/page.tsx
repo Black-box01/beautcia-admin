@@ -6,6 +6,7 @@ import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
@@ -56,7 +57,7 @@ const formatCurrency = (amount: number) => {
 export default function ClientsPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
-  const [formData, setFormData] = useState({ name: '', email: '', password: '', phoneNumber: '' });
+  const [formData, setFormData] = useState({ name: '', email: '', password: '', phoneNumber: '', role: 'client' });
   const [searchQuery, setSearchQuery] = useState('');
   const [verifiedFilter, setVerifiedFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -156,7 +157,7 @@ export default function ClientsPage() {
     },
   });
 
-  const resetForm = () => setFormData({ name: '', email: '', password: '', phoneNumber: '' });
+  const resetForm = () => setFormData({ name: '', email: '', password: '', phoneNumber: '', role: 'client' });
 
   const handleOpenModal = (client?: Client) => {
     if (client) {
@@ -166,6 +167,7 @@ export default function ClientsPage() {
         email: client.email || '',
         password: '',
         phoneNumber: client.phoneNumber || '',
+        role: client.role || 'client',
       });
     } else {
       setEditingClient(null);
@@ -179,7 +181,7 @@ export default function ClientsPage() {
     if (editingClient) {
       updateMutation.mutate({
         id: editingClient.id,
-        data: { name: formData.name, email: formData.email, phoneNumber: formData.phoneNumber, role: 'client' },
+        data: { name: formData.name, email: formData.email, phoneNumber: formData.phoneNumber, role: formData.role },
       });
     } else {
       createMutation.mutate({
@@ -673,6 +675,22 @@ export default function ClientsPage() {
               placeholder="Enter phone number"
             />
           </div>
+          {editingClient && (
+            <div>
+              <label className="block text-sm font-medium text-[#0b1c30] mb-1">Role</label>
+              <Select
+                value={formData.role}
+                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                options={[
+                  { value: 'client', label: 'Client' },
+                  { value: 'business', label: 'Business' },
+                  { value: 'admin', label: 'Admin' },
+                  { value: 'support', label: 'Support' },
+                  { value: 'marketer', label: 'Marketer' },
+                ]}
+              />
+            </div>
+          )}
           <div className="flex gap-3 pt-4">
             <Button
               type="button"

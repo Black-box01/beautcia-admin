@@ -18,7 +18,7 @@ import {
   Building2, CheckCircle2, XCircle, Star, Wallet,
   Search, RefreshCw, ChevronLeft, ChevronRight,
   Eye, Copy, MapPin, Phone, Mail, Globe, TrendingUp,
-  AlertTriangle, Users, ShieldCheck, Clock, Download,
+  AlertTriangle, Users, ShieldCheck, Clock, Download, Plus,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
@@ -92,6 +92,10 @@ export default function BusinessesPage() {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [selectedBusinesses, setSelectedBusinesses] = useState<string[]>([]);
   const [deleteConfirm, setDeleteConfirm] = useState<Business | null>(null);
+  const [isAddServiceModalOpen, setIsAddServiceModalOpen] = useState(false);
+  const [addServiceForm, setAddServiceForm] = useState({ businessId: '', name: '', category: '', price: '', duration: '', description: '' });
+  const [allBusinessesList, setAllBusinessesList] = useState<Business[]>([]);
+  const [ownerRole, setOwnerRole] = useState('business');
 
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm<Partial<Business>>();
@@ -101,6 +105,15 @@ export default function BusinessesPage() {
     queryKey: ['businesses'],
     queryFn: async () => {
       const response = await apiClient.get('/businesses');
+      return response.data;
+    },
+  });
+
+  // Fetch all users for owner role lookup
+  const { data: allUsers = [] } = useQuery({
+    queryKey: ['allUsersForRoleLookup'],
+    queryFn: async () => {
+      const response = await apiClient.get('/users');
       return response.data;
     },
   });
@@ -223,12 +236,35 @@ export default function BusinessesPage() {
     },
   });
 
+  const updateUserRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: string }) => {
+      const response = await apiClient.put(`/users/${userId}`, { role });
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['businesses'] });
+      queryClient.invalidateQueries({ queryKey: ['allUsersForRoleLookup'] });
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       await apiClient.delete(`/businesses/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['businesses'] });
+    },
+  });
+
+  const createServiceMutation = useMutation({
+    mutationFn: async (data: { businessId: string; name: string; category: string; price: number; duration?: number; description?: string }) => {
+      const res = await apiClient.post(`/services/business/${data.businessId}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['businesses'] });
+      setIsAddServiceModalOpen(false);
+      setAddServiceForm({ businessId: '', name: '', category: '', price: '', duration: '', description: '' });
     },
   });
 
@@ -247,6 +283,9 @@ export default function BusinessesPage() {
   const handleEdit = (business: Business) => {
     setSelectedBusiness(business);
     reset({ ...business, confirmed: String(business.confirmed) as any });
+    // Look up the owner's current role
+    const owner = allUsers.find((u: any) => u.id === business.ownerId);
+    setOwnerRole(owner?.role || 'business');
     setIsEditModalOpen(true);
   };
 
@@ -290,6 +329,10 @@ export default function BusinessesPage() {
         serviceArea: data.serviceArea ? parseInt(data.serviceArea as any, 10) : 15,
       };
       updateMutation.mutate({ id: selectedBusiness.id, data: formattedData });
+      // Update owner role if changed
+      if (selectedBusiness.ownerId && ownerRole !== (allUsers.find((u: any) => u.id === selectedBusiness.ownerId)?.role || 'business')) {
+        updateUserRoleMutation.mutate({ userId: selectedBusiness.ownerId, role: ownerRole });
+      }
     }
   };
 
@@ -321,6 +364,13 @@ export default function BusinessesPage() {
           </h3>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => { setIsAddServiceModalOpen(true); setAllBusinessesList(businesses || []); }}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-all shadow-md shadow-[#B28B53]/20"
+          >
+            <Plus className="w-4 h-4" />
+            Add Service
+          </button>
           <button
             onClick={handleExportBusinesses}
             className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
@@ -851,6 +901,22 @@ export default function BusinessesPage() {
                 { value: 'false', label: 'Pending' },
               ]}
             />
+            {selectedBusiness?.ownerId && (
+              <div>
+                <label className="block text-sm font-medium text-[#0b1c30] mb-1">Owner Role</label>
+                <select
+                  value={ownerRole}
+                  onChange={(e) => setOwnerRole(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#d2c4b5] rounded-lg bg-white text-sm text-[#0b1c30] focus:outline-none focus:ring-2 focus:ring-[#B28B53]"
+                >
+                  <option value="client">Client</option>
+                  <option value="business">Business</option>
+                  <option value="admin">Admin</option>
+                  <option value="support">Support</option>
+                  <option value="marketer">Marketer</option>
+                </select>
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Input label="ID Type" {...register('idType')} />
@@ -1039,6 +1105,55 @@ export default function BusinessesPage() {
         isPending={deleteMutation.isPending}
         pendingLabel="Deleting..."
       />
+
+      {/* Add Service Modal */}
+      <Modal isOpen={isAddServiceModalOpen} onClose={() => setIsAddServiceModalOpen(false)} title="Add Service to Vendor" size="md">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          createServiceMutation.mutate({
+            businessId: addServiceForm.businessId,
+            name: addServiceForm.name,
+            category: addServiceForm.category,
+            price: parseFloat(addServiceForm.price),
+            duration: addServiceForm.duration ? parseInt(addServiceForm.duration, 10) : undefined,
+            description: addServiceForm.description || undefined,
+          });
+        }} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Vendor</label>
+            <select
+              value={addServiceForm.businessId}
+              onChange={(e) => setAddServiceForm(f => ({ ...f, businessId: e.target.value }))}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/50 rounded-xl text-sm focus:outline-none focus:border-[#B28B53] focus:ring-2 focus:ring-[#B28B53]/20"
+            >
+              <option value="">Select a vendor...</option>
+              {allBusinessesList.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Service Name" value={addServiceForm.name} onChange={(e) => setAddServiceForm(f => ({ ...f, name: e.target.value }))} required className="border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20" />
+            <Input label="Category" value={addServiceForm.category} onChange={(e) => setAddServiceForm(f => ({ ...f, category: e.target.value }))} required className="border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Price (₦)" type="number" value={addServiceForm.price} onChange={(e) => setAddServiceForm(f => ({ ...f, price: e.target.value }))} required className="border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20" />
+            <Input label="Duration (mins)" type="number" value={addServiceForm.duration} onChange={(e) => setAddServiceForm(f => ({ ...f, duration: e.target.value }))} className="border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20" />
+          </div>
+          <Textarea label="Description" value={addServiceForm.description} onChange={(e) => setAddServiceForm(f => ({ ...f, description: e.target.value }))} className="border-[#d2c4b5]/50 focus:border-[#B28B53] focus:ring-[#B28B53]/20" />
+          <div className="flex gap-3 justify-end pt-2">
+            <Button type="button" variant="outline" onClick={() => setIsAddServiceModalOpen(false)}>Cancel</Button>
+            <button
+              type="submit"
+              disabled={createServiceMutation.isPending || !addServiceForm.businessId || !addServiceForm.name || !addServiceForm.category || !addServiceForm.price}
+              className="px-6 py-2 rounded-xl bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium shadow-lg shadow-[#B28B53]/20 disabled:opacity-50"
+            >
+              {createServiceMutation.isPending ? 'Saving...' : 'Save Service'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

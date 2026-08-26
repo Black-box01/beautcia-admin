@@ -61,7 +61,7 @@ export default function VisitorAnalyticsPage() {
 
   const fetchStats = useCallback(async () => {
     try {
-      const querySite = siteId === 'all' ? 'main_website' : siteId;
+      const querySite = siteId;
       const res = await apiClient.get(`/visitor-analytics/stats?siteId=${querySite}&period=${period}`);
       if (res.data?.success) setStats(res.data.data);
     } catch (err) {
@@ -71,7 +71,7 @@ export default function VisitorAnalyticsPage() {
 
   const fetchOnline = useCallback(async () => {
     try {
-      const querySite = siteId === 'all' ? 'main_website' : siteId;
+      const querySite = siteId;
       const res = await apiClient.get(`/visitor-analytics/visitors/online?siteId=${querySite}`);
       if (res.data?.success) setOnlineVisitors(res.data.data);
     } catch (err) {
@@ -82,7 +82,7 @@ export default function VisitorAnalyticsPage() {
   const fetchVisitors = useCallback(async () => {
     setLoading(true);
     try {
-      const querySite = siteId === 'all' ? 'main_website' : siteId;
+      const querySite = siteId;
       const res = await apiClient.get(`/visitor-analytics/visitors?siteId=${querySite}&page=${page}&limit=20`);
       if (res.data?.success) {
         setVisitors(res.data.data.visitors);
@@ -96,7 +96,7 @@ export default function VisitorAnalyticsPage() {
 
   const fetchLeads = useCallback(async () => {
     try {
-      const querySite = siteId === 'all' ? 'main_website' : siteId;
+      const querySite = siteId;
       const res = await apiClient.get(`/visitor-analytics/leads?siteId=${querySite}&page=${leadsPage}&limit=20`);
       if (res.data?.success) {
         setLeads(res.data.data.leads);

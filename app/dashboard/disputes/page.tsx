@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -8,9 +8,11 @@ import { downloadCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
 import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Modal } from '@/components/ui/modal';
+import { Button } from '@/components/ui/button';
 import {
   Gavel, Clock, CheckCircle, CheckCircle2, AlertTriangle, Filter, Search,
-  XCircle, ChevronLeft, ChevronRight, RefreshCw, Download,
+  XCircle, ChevronLeft, ChevronRight, RefreshCw, Download, Plus,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -80,6 +82,12 @@ export default function DisputesPage() {
   const [resolveConfirm, setResolveConfirm] = useState<string | null>(null);
   const [expandedReport, setExpandedReport] = useState<string | null>(null);
 
+  // Add Dispute state
+  const [isAddDisputeOpen, setIsAddDisputeOpen] = useState(false);
+  const [addDisputeForm, setAddDisputeForm] = useState({ userId: '', bookingId: '', reason: '', description: '', priority: 'medium' });
+  const [addDisputeUsers, setAddDisputeUsers] = useState<any[]>([]);
+  const [addDisputeBookings, setAddDisputeBookings] = useState<any[]>([]);
+
   const queryClient = useQueryClient();
 
   // Fetch reports
@@ -99,6 +107,25 @@ export default function DisputesPage() {
       queryClient.invalidateQueries({ queryKey: ['reports'] });
     },
   });
+
+  const createDisputeMutation = useMutation({
+    mutationFn: async (data: { userId: string; bookingId: string; reason: string; description?: string; priority?: string }) => {
+      const res = await apiClient.post('/reports/admin', data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reports'] });
+      setIsAddDisputeOpen(false);
+      setAddDisputeForm({ userId: '', bookingId: '', reason: '', description: '', priority: 'medium' });
+    },
+  });
+
+  useEffect(() => {
+    if (isAddDisputeOpen) {
+      apiClient.get('/users?role=client').then(res => setAddDisputeUsers(res.data || [])).catch(() => {});
+      apiClient.get('/bookings').then(res => setAddDisputeBookings(Array.isArray(res.data) ? res.data : [])).catch(() => {});
+    }
+  }, [isAddDisputeOpen]);
 
   // ─── Disputes Filtering ─────────────────────────────────────────────────
 
@@ -209,13 +236,22 @@ export default function DisputesPage() {
           </h1>
           <p className="text-sm text-[#5f5e5e] mt-1">Manage disputes and resolve reported issues</p>
         </div>
-        <button
-          onClick={activeTab === 'disputes' ? handleExportDisputes : handleExportReports}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsAddDisputeOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-all shadow-md shadow-[#B28B53]/20"
+          >
+            <Plus className="w-4 h-4" />
+            Add Dispute
+          </button>
+          <button
+            onClick={activeTab === 'disputes' ? handleExportDisputes : handleExportReports}
           className="flex items-center gap-2 bg-white border border-[#795825] text-[#795825] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#795825]/5 transition-colors"
         >
           <Download className="w-4 h-4" />
           Export CSV
         </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -703,6 +739,81 @@ export default function DisputesPage() {
         isPending={resolveMutation.isPending}
         pendingLabel="Resolving..."
       />
+
+      {/* Add Dispute Modal */}
+      <Modal isOpen={isAddDisputeOpen} onClose={() => setIsAddDisputeOpen(false)} title="Add New Dispute / Report">
+        <form onSubmit={(e) => { e.preventDefault(); createDisputeMutation.mutate({ userId: addDisputeForm.userId, bookingId: addDisputeForm.bookingId, reason: addDisputeForm.reason, description: addDisputeForm.description, priority: addDisputeForm.priority }); }} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Client *</label>
+            <select
+              value={addDisputeForm.userId}
+              onChange={(e) => setAddDisputeForm({ ...addDisputeForm, userId: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select a client</option>
+              {addDisputeUsers.map((u: any) => (
+                <option key={u.id} value={u.id}>{u.name || u.email}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Booking *</label>
+            <select
+              value={addDisputeForm.bookingId}
+              onChange={(e) => setAddDisputeForm({ ...addDisputeForm, bookingId: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select a booking</option>
+              {addDisputeBookings.map((b: any) => (
+                <option key={b.id} value={b.id}>
+                  {b.client?.name || 'Client'} - {b.service?.name || 'Service'} ({new Date(b.date).toLocaleDateString()})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Reason *</label>
+            <input
+              type="text"
+              value={addDisputeForm.reason}
+              onChange={(e) => setAddDisputeForm({ ...addDisputeForm, reason: e.target.value })}
+              required
+              placeholder="e.g. Service not as described"
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Priority</label>
+            <select
+              value={addDisputeForm.priority}
+              onChange={(e) => setAddDisputeForm({ ...addDisputeForm, priority: e.target.value })}
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Description</label>
+            <textarea
+              value={addDisputeForm.description}
+              onChange={(e) => setAddDisputeForm({ ...addDisputeForm, description: e.target.value })}
+              rows={3}
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 resize-none"
+              placeholder="Detailed description of the dispute..."
+            />
+          </div>
+          <div className="flex justify-end gap-3 mt-6">
+            <Button type="button" variant="secondary" onClick={() => setIsAddDisputeOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={createDisputeMutation.isPending}>
+              {createDisputeMutation.isPending ? 'Creating...' : 'Create Dispute'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

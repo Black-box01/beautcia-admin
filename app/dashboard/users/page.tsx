@@ -13,7 +13,7 @@ import { downloadCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
 import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
-  Users, UserCheck, Building2, Shield, ShieldCheck,
+  Users, UserCheck, Building2, Shield, ShieldCheck, Megaphone,
   Search, RefreshCw, Plus, ChevronLeft, ChevronRight,
   Copy, Eye, Edit, Trash2, CheckCircle2, XCircle, Download,
 } from 'lucide-react';
@@ -45,6 +45,7 @@ const roleColors: Record<string, string> = {
   admin: 'bg-purple-100 text-purple-700',
   super_admin: 'bg-red-100 text-red-700',
   support: 'bg-amber-100 text-amber-700',
+  marketer: 'bg-cyan-100 text-cyan-700',
 };
 
 const roleLabels: Record<string, string> = {
@@ -53,6 +54,7 @@ const roleLabels: Record<string, string> = {
   admin: 'Admin',
   super_admin: 'Super Admin',
   support: 'Support',
+  marketer: 'Marketer',
 };
 
 const roleIcons: Record<string, React.ElementType> = {
@@ -61,6 +63,7 @@ const roleIcons: Record<string, React.ElementType> = {
   admin: Shield,
   super_admin: ShieldCheck,
   support: UserCheck,
+  marketer: Megaphone,
 };
 
 const getInitial = (name?: string) => name?.charAt(0)?.toUpperCase() || '?';
@@ -217,6 +220,7 @@ export default function UsersPage() {
     { value: 'business', label: 'Business' },
     { value: 'admin', label: 'Admin' },
     { value: 'support', label: 'Support' },
+    { value: 'marketer', label: 'Marketer' },
     ...(currentUser?.role === 'super_admin' ? [{ value: 'super_admin', label: 'Super Admin' }] : []),
   ];
 

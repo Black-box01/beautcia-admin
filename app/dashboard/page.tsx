@@ -213,7 +213,9 @@ export default function DashboardPage() {
     }
     return true;
   }) : rawUserGrowth;
-  const trafficSources = fallbackTrafficSources; // No real traffic data yet
+  const trafficSources = stats?.trafficSources?.length
+    ? stats.trafficSources
+    : fallbackTrafficSources;
   const deviceData = stats?.deviceBreakdown?.length
     ? stats.deviceBreakdown.map((d: any, i: number) => ({ ...d, color: i === 0 ? '#B28B53' : '#e5eeff' }))
     : fallbackDeviceData;
@@ -314,6 +316,27 @@ export default function DashboardPage() {
     return `\u20a6${amount.toLocaleString()}`;
   };
 
+  // Format currency for display
+  const formatCurrency = (amount: number): string => {
+    if (amount === 0) return '\u20a60';
+    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
+    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
+    return `\u20a6${amount.toLocaleString()}`;
+  };
+
+  // Revenue data from API
+  const revenueTotal = stats?.revenue?.total || 0;
+  const revenuePlatformEarnings = stats?.revenue?.platformEarnings || 0;
+  const revenueCompletedPayouts = stats?.revenue?.completedPayouts || 0;
+  const revenuePendingPayouts = stats?.revenue?.pendingPayouts || 0;
+  const revenueTotalPayouts = revenueCompletedPayouts + revenuePendingPayouts;
+
+  // Dispute metrics from API
+  const disputeMetrics = stats?.disputeMetrics || { total: 0, resolved: 0, pending: 0, resolutionRate: 0 };
+
+  // Active bookings from API
+  const activeBookings = stats?.activeBookings || [];
+
   // Export dropdown state
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
@@ -355,7 +378,7 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportTotalRevenue = () => {
-    const rev = hasDateFilter ? totalRevenue : (stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue);
+    const rev = hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue);
     downloadCSV('total-revenue', ['Metric', 'Value'], [['Total Revenue', `\u20a6${rev.toLocaleString()}`]]);
     setExportDropdownOpen(false);
   };
@@ -380,10 +403,13 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportRevenueOverview = () => {
+    const revTotal = hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue);
     const rows: (string | number)[][] = [
-      ['Total Revenue', hasDateFilter ? totalRevenue : (stats?.revenue?.total ?? totalRevenue)],
-      ['Completed Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.completed ?? 0)],
-      ['Paid Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.paymentStatus?.toLowerCase() === 'paid').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.paid ?? 0)],
+      ['Total Volume', revTotal],
+      ['Platform Earnings (10%)', revenuePlatformEarnings],
+      ['Completed Payouts', revenueCompletedPayouts],
+      ['Pending Payouts', revenuePendingPayouts],
+      ['Total Payouts', revenueTotalPayouts],
       ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
     ];
     downloadCSV('revenue-overview', ['Metric', 'Amount'], rows);
@@ -412,11 +438,11 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportActiveBookings = () => {
-    // Active Booking Details is hardcoded sample data
-    const sampleData = [
-      ['BK-001', 'Amaka Okafor', 'Glam Touch Studio', 'Bridal Makeup', '\u20a650,000', 'In-Progress', 'Confirmed', 'May 17, 08:30 AM'],
-    ];
-    downloadCSV('active-booking-details', ['Booking ID', 'Client', 'Vendor', 'Service', 'Amount', 'Status', 'Payment', 'Date'], sampleData);
+    const rows = activeBookings.map((b: any) => [
+      b.id || '', b.clientName || '', b.businessName || '', b.serviceName || '',
+      `\u20a6${(b.servicePrice || 0).toLocaleString()}`, b.status || '', b.paymentStatus || '', b.date || '',
+    ]);
+    downloadCSV('active-booking-details', ['Booking ID', 'Client', 'Vendor', 'Service', 'Amount', 'Status', 'Payment', 'Date'], rows);
     setExportDropdownOpen(false);
   };
 
@@ -426,11 +452,15 @@ export default function DashboardPage() {
     sections.push({ title: 'KPI Summary', headers: ['Metric', 'Value'], rows: [
       ['Total Users', totalUsers], ['Clients', clientCount], ['Businesses (Complete)', completeCount],
       ['Businesses (Incomplete)', incompleteCount], ['Total Bookings', totalBookings],
-      ['Completed Bookings', completedBookings], ['Total Revenue', hasDateFilter ? totalRevenue : (stats?.revenue?.total > 0 ? stats.revenue.total : totalRevenue)], ['New Users', newUsersCount],
+      ['Completed Bookings', completedBookings], ['Total Revenue', hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue)], ['New Users', newUsersCount],
     ]});
     sections.push({ title: 'Booking Growth', headers: ['Month', 'Bookings', 'Completed'], rows: bookingGrowthData.map((d: any) => [d.month, d.bookings, d.completed]) });
     sections.push({ title: 'Revenue Overview', headers: ['Metric', 'Amount'], rows: [
-      ['Total Revenue', hasDateFilter ? totalRevenue : (stats?.revenue?.total ?? totalRevenue)], ['Completed Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.completed ?? 0)], ['Paid Revenue', hasDateFilter ? filteredBookings.filter((b: any) => b.paymentStatus?.toLowerCase() === 'paid').reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0) : (stats?.revenue?.paid ?? 0)],
+      ['Total Volume', hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue)],
+      ['Platform Earnings (10%)', revenuePlatformEarnings],
+      ['Completed Payouts', revenueCompletedPayouts],
+      ['Pending Payouts', revenuePendingPayouts],
+      ['Total Payouts', revenueTotalPayouts],
       ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
     ]});
     sections.push({ title: 'User Growth & Acquisition', headers: ['Month', 'Users'], rows: userGrowthData.map((d: any) => [d.day || d.month, d.users]) });
@@ -582,7 +612,7 @@ export default function DashboardPage() {
         />
         <StatsCard
           title="Total Revenue"
-          value={hasDateFilter ? (totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60') : (stats?.revenue?.total > 0 ? formatRevenue(stats.revenue.total) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60')}
+          value={hasDateFilter ? (totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60') : (revenueTotal > 0 ? formatRevenue(revenueTotal) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60')}
           icon={DollarSign}
           trend={{ value: '20.4%', isPositive: true, label: 'vs last month' }}
           sparklineData={revenueSparkline}
@@ -705,7 +735,7 @@ export default function DashboardPage() {
             <ChevronRight className="w-4 h-4 text-[#5f5e5e]" />
           </div>
           <div className="space-y-5">
-            {trafficSources.map((source) => (
+            {trafficSources.map((source: any) => (
               <div key={source.name} className="space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="font-bold text-[#0b1c30]">{source.name}</span>
@@ -723,7 +753,9 @@ export default function DashboardPage() {
           <div className="mt-6 pt-4 border-t border-[#d2c4b5]/10">
             <p className="text-[10px] text-[#5f5e5e] flex items-center gap-1">
               <TrendingUp className="w-3 h-3 text-[#10b981]" />
-              SEO performance increased by 14% this week.
+              {stats?.trafficSources?.length
+                ? `${stats.trafficSources.reduce((sum: number, s: any) => sum + (s.percentage || 0), 0)}% from tracked sources`
+                : 'Tracking traffic sources across all sites'}
             </p>
           </div>
         </div>
@@ -743,12 +775,12 @@ export default function DashboardPage() {
               <div className="flex gap-5">
                 <div className="text-right">
                   <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Total Volume</p>
-                  <p className="text-xl font-bold text-[#0b1c30] mt-0.5">₦124.5M</p>
+                  <p className="text-xl font-bold text-[#0b1c30] mt-0.5">{formatCurrency(revenueTotal)}</p>
                 </div>
                 <div className="w-px bg-[#d2c4b5]/20" />
                 <div className="text-right">
                   <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Earnings (10%)</p>
-                  <p className="text-xl font-bold text-[#B28B53] mt-0.5">₦12.45M</p>
+                  <p className="text-xl font-bold text-[#B28B53] mt-0.5">{formatCurrency(revenuePlatformEarnings)}</p>
                 </div>
               </div>
             </div>
@@ -762,7 +794,7 @@ export default function DashboardPage() {
                   <div className="w-2 h-2 rounded-full bg-[#795825]" />
                   <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Beautcia Earnings (10%)</p>
                 </div>
-                <p className="text-xl font-bold text-[#795825]">₦12.45M</p>
+                <p className="text-xl font-bold text-[#795825]">{formatCurrency(revenuePlatformEarnings)}</p>
                 <p className="text-[10px] text-[#10b981] mt-1 font-medium">Platform revenue</p>
               </div>
               <div className="p-4 bg-[#10b981]/5 rounded-xl border border-[#10b981]/10">
@@ -770,7 +802,7 @@ export default function DashboardPage() {
                   <div className="w-2 h-2 rounded-full bg-[#10b981]" />
                   <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Completed Payouts</p>
                 </div>
-                <p className="text-xl font-bold text-[#0b1c30]">₦99.4M</p>
+                <p className="text-xl font-bold text-[#0b1c30]">{formatCurrency(revenueCompletedPayouts)}</p>
                 <p className="text-[10px] text-[#10b981] mt-1 font-medium">Paid to vendors</p>
               </div>
               <div className="p-4 bg-[#eff4ff] rounded-xl border border-[#d2c4b5]/10">
@@ -778,7 +810,7 @@ export default function DashboardPage() {
                   <div className="w-2 h-2 rounded-full bg-[#B28B53]" />
                   <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Total Payouts</p>
                 </div>
-                <p className="text-xl font-bold text-[#0b1c30]">₦108.05M</p>
+                <p className="text-xl font-bold text-[#0b1c30]">{formatCurrency(revenueTotalPayouts)}</p>
                 <p className="text-[10px] text-[#807568] mt-1 font-medium">Completed + pending</p>
               </div>
               <div className="p-4 bg-[#f59e0b]/5 rounded-xl border border-[#f59e0b]/10">
@@ -786,7 +818,7 @@ export default function DashboardPage() {
                   <div className="w-2 h-2 rounded-full bg-[#f59e0b]" />
                   <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Pending Payouts</p>
                 </div>
-                <p className="text-xl font-bold text-[#f59e0b]">₦8.65M</p>
+                <p className="text-xl font-bold text-[#f59e0b]">{formatCurrency(revenuePendingPayouts)}</p>
                 <p className="text-[10px] text-[#f59e0b] mt-1 font-medium">Awaiting process</p>
               </div>
             </div>
@@ -844,8 +876,8 @@ export default function DashboardPage() {
                 </Pie>
               </PieChart>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-lg font-bold text-[#0b1c30]">68%</span>
-                <span className="text-[8px] text-[#807568] uppercase">iOS</span>
+                <span className="text-lg font-bold text-[#0b1c30]">{deviceData[0]?.value || 0}%</span>
+                <span className="text-[8px] text-[#807568] uppercase">{deviceData[0]?.name || 'N/A'}</span>
               </div>
             </div>
           </div>
@@ -1005,20 +1037,20 @@ export default function DashboardPage() {
         <div className="col-span-12 xl:col-span-5 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 card-shadow flex flex-col">
           <div className="flex justify-between items-center mb-6">
             <h3 className="text-lg font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Dispute & Resolution Center</h3>
-            <span className="bg-[#ba1a1a]/10 text-[#ba1a1a] px-2 py-1 rounded text-[10px] font-bold uppercase">18 High Priority</span>
+            <span className="bg-[#ba1a1a]/10 text-[#ba1a1a] px-2 py-1 rounded text-[10px] font-bold uppercase">{disputeMetrics.pending} High Priority</span>
           </div>
           <div className="grid grid-cols-3 gap-3 mb-6">
             <div className="border border-[#d2c4b5]/20 p-3 rounded-lg bg-[#eff4ff] text-center">
               <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Resolution Rate</p>
-              <p className="text-xl font-bold text-[#0b1c30]">94.2%</p>
+              <p className="text-xl font-bold text-[#0b1c30]">{disputeMetrics.resolutionRate}%</p>
             </div>
             <div className="border border-[#d2c4b5]/20 p-3 rounded-lg bg-[#eff4ff] text-center">
-              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Avg. Response</p>
-              <p className="text-xl font-bold text-[#0b1c30]">1.2h</p>
+              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Resolved</p>
+              <p className="text-xl font-bold text-[#0b1c30]">{disputeMetrics.resolved}</p>
             </div>
             <div className="border border-[#d2c4b5]/20 p-3 rounded-lg bg-[#eff4ff] text-center">
-              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Escalated</p>
-              <p className="text-xl font-bold text-[#ba1a1a]">4</p>
+              <p className="text-[10px] text-[#5f5e5e] uppercase font-bold">Pending</p>
+              <p className="text-xl font-bold text-[#ba1a1a]">{disputeMetrics.pending}</p>
             </div>
           </div>
           <div className="space-y-3 flex-1">
@@ -1063,99 +1095,91 @@ export default function DashboardPage() {
           <div className="flex justify-between items-center mb-6">
             <div className="flex items-center gap-3">
               <h3 className="text-lg font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Active Booking Details</h3>
-              <span className="bg-[#d1fae5] text-[#047857] px-2 py-0.5 rounded-full text-[10px] font-bold uppercase">In-Progress</span>
+              {activeBookings.length > 0 && (
+                <span className="bg-[#d1fae5] text-[#047857] px-2 py-0.5 rounded-full text-[10px] font-bold uppercase">{activeBookings.length} Active</span>
+              )}
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-[#d2c4b5]/10 pb-6 mb-6">
-            {/* Service Breakdown */}
+          {activeBookings.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <Calendar className="w-12 h-12 text-[#d2c4b5] mb-3" />
+              <p className="text-sm font-bold text-[#0b1c30]">No Active Bookings</p>
+              <p className="text-xs text-[#5f5e5e] mt-1">There are no confirmed or in-progress bookings at the moment.</p>
+            </div>
+          ) : (
             <div className="space-y-4">
-              <h5 className="text-[10px] font-bold text-[#807568] uppercase">Service Breakdown</h5>
-              <div className="bg-[#eff4ff] p-4 rounded-xl space-y-3">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <p className="text-sm font-bold text-[#0b1c30]">Bridal Deluxe Package</p>
-                    <p className="text-[10px] text-[#5f5e5e]">2.5 Hour session</p>
-                  </div>
-                  <p className="font-bold text-[#0b1c30]">₦45,000</p>
-                </div>
-                <div className="flex justify-between items-center pt-2 border-t border-[#d2c4b5]/10">
-                  <p className="text-xs text-[#5f5e5e]">Add-on: Nail Art</p>
-                  <p className="text-xs text-[#0b1c30]">₦5,000</p>
-                </div>
-                <div className="flex justify-between items-center pt-2 border-t border-[#d2c4b5]/20">
-                  <p className="text-sm font-bold text-[#795825]">Total Amount</p>
-                  <p className="text-lg font-bold text-[#795825]">₦50,000</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <h5 className="text-[10px] font-bold text-[#807568] uppercase mb-1">Platform Fee</h5>
-                  <p className="text-lg font-bold text-[#B28B53]">₦5,000 <span className="text-xs text-[#807568] font-normal">(10%)</span></p>
-                </div>
-                <div>
-                  <h5 className="text-[10px] font-bold text-[#807568] uppercase mb-1">Net Payout</h5>
-                  <p className="text-lg font-bold text-[#0b1c30]">₦45,000</p>
-                </div>
-              </div>
-            </div>
-            {/* Service Timeline */}
-            <div className="space-y-4">
-              <h5 className="text-[10px] font-bold text-[#807568] uppercase">Service Timeline</h5>
-              <div className="space-y-4 relative before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[1px] before:bg-[#d2c4b5]/20">
-                {[
-                  { label: 'Booking Confirmed', time: 'May 17, 08:30 AM', status: 'done' },
-                  { label: 'Payment Verified', time: 'May 17, 08:35 AM', status: 'done' },
-                  { label: 'Service Started', time: 'May 17, 10:15 AM', status: 'active' },
-                  { label: 'Completion & Payout', time: 'Expected 12:45 PM', status: 'pending' },
-                ].map((step) => (
-                  <div key={step.label} className={`flex items-center gap-4 relative pl-8 ${step.status === 'pending' ? 'opacity-40' : ''}`}>
-                    <div className={`absolute left-0 w-4 h-4 rounded-full flex items-center justify-center ${
-                      step.status === 'done' ? 'bg-[#10b981]' :
-                      step.status === 'active' ? 'bg-[#B28B53] ring-4 ring-[#B28B53]/20' :
-                      'bg-[#d2c4b5]'
-                    }`}>
-                      {step.status !== 'pending' && (
-                        <span className="text-white text-[8px]">{step.status === 'active' ? '▶' : '✓'}</span>
-                      )}
+              {activeBookings.slice(0, 3).map((booking: any) => {
+                const servicePrice = parseFloat(booking.servicePrice || '0');
+                const platformFee = servicePrice * 0.10;
+                const netPayout = servicePrice - platformFee;
+                return (
+                  <div key={booking.id} className="border border-[#d2c4b5]/10 rounded-xl p-4 hover:border-[#B28B53]/30 transition-all">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Left: Booking Info */}
+                      <div className="space-y-3">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="text-sm font-bold text-[#0b1c30]">{booking.serviceName || 'Service'}</p>
+                            <p className="text-[10px] text-[#5f5e5e]">{booking.date ? new Date(booking.date).toLocaleDateString() : 'No date'}</p>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            booking.status === 'confirmed' ? 'bg-[#dbeafe] text-[#1d4ed8]' :
+                            booking.status === 'in-progress' ? 'bg-[#d1fae5] text-[#047857]' :
+                            'bg-[#f5f5f5] text-[#5f5e5e]'
+                          }`}>
+                            {booking.status}
+                          </span>
+                        </div>
+                        <div className="bg-[#eff4ff] p-3 rounded-lg space-y-2">
+                          <div className="flex justify-between items-center">
+                            <p className="text-xs text-[#5f5e5e]">Service Amount</p>
+                            <p className="text-sm font-bold text-[#0b1c30]">{formatCurrency(servicePrice)}</p>
+                          </div>
+                          <div className="flex justify-between items-center pt-1 border-t border-[#d2c4b5]/10">
+                            <p className="text-xs text-[#795825] font-medium">Platform Fee (10%)</p>
+                            <p className="text-xs text-[#795825]">{formatCurrency(platformFee)}</p>
+                          </div>
+                          <div className="flex justify-between items-center pt-1 border-t border-[#d2c4b5]/20">
+                            <p className="text-xs font-bold text-[#0b1c30]">Net Payout</p>
+                            <p className="text-sm font-bold text-[#0b1c30]">{formatCurrency(netPayout)}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className={`w-2 h-2 rounded-full ${booking.paymentStatus === 'paid' ? 'bg-[#10b981]' : 'bg-[#f59e0b]'}`} />
+                          <span className="text-[10px] text-[#5f5e5e]">Payment: {booking.paymentStatus || 'pending'}</span>
+                        </div>
+                      </div>
+                      {/* Right: Client & Vendor */}
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-[#e5eeff] flex items-center justify-center">
+                            <span className="text-xs font-bold text-[#795825]">{(booking.clientName || '?')[0]}</span>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-[#807568] uppercase font-bold">Client</p>
+                            <p className="text-sm font-bold text-[#0b1c30]">{booking.clientName || 'Unknown'}</p>
+                          </div>
+                        </div>
+                        <div className="w-full h-px bg-[#d2c4b5]/10" />
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-[#e5eeff] flex items-center justify-center">
+                            <span className="text-xs font-bold text-[#795825]">{(booking.businessName || '?')[0]}</span>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-[#807568] uppercase font-bold">Vendor</p>
+                            <p className="text-sm font-bold text-[#0b1c30]">{booking.businessName || 'Unknown'}</p>
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <p className={`text-xs font-bold ${step.status === 'active' ? 'text-[#0b1c30]' : ''}`}>{step.label}</p>
-                      <p className="text-[10px] text-[#5f5e5e]">{step.time}</p>
-                    </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
+              {activeBookings.length > 3 && (
+                <p className="text-xs text-[#807568] text-center">+{activeBookings.length - 3} more active booking{activeBookings.length - 3 > 1 ? 's' : ''}</p>
+              )}
             </div>
-          </div>
-          {/* Client & Vendor Info */}
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#e5eeff] flex items-center justify-center ring-2 ring-white shadow-sm">
-                  <span className="text-xs font-bold text-[#795825]">A</span>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#807568] uppercase font-bold">Client</p>
-                  <p className="text-sm font-bold text-[#0b1c30]">Amaka Okafor</p>
-                  <p className="text-[10px] text-[#5f5e5e]">History: 14 Bookings</p>
-                </div>
-              </div>
-              <div className="w-[1px] h-10 bg-[#d2c4b5]/20" />
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#e5eeff] flex items-center justify-center ring-2 ring-white shadow-sm">
-                  <span className="text-xs font-bold text-[#795825]">G</span>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#807568] uppercase font-bold">Vendor</p>
-                  <p className="text-sm font-bold text-[#0b1c30]">Glam Touch Studio</p>
-                  <p className="text-[10px] text-[#5f5e5e]">Status: Top Rated Gold</p>
-                </div>
-              </div>
-            </div>
-            <button className="bg-[#795825] text-white px-6 py-2 rounded-lg text-sm font-bold hover:brightness-110 transition-all">
-              Message Vendor
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </div>

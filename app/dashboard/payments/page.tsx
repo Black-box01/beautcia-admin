@@ -33,6 +33,7 @@ import {
   CheckCircle,
   XCircle,
   Edit,
+  Plus,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -134,11 +135,34 @@ export default function PaymentsPage() {
   const [payoutPage, setPayoutPage] = useState(1);
   const [actionConfirm, setActionConfirm] = useState<{ type: 'approve' | 'decline'; withdrawal: Withdrawal } | null>(null);
 
+  // Add Payment state
+  const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
+  const [addPaymentForm, setAddPaymentForm] = useState({ userId: '', amount: '', type: 'credit', description: '' });
+  const [addPaymentUsers, setAddPaymentUsers] = useState<any[]>([]);
+
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset } = useForm<WithdrawalFormValues>();
   const { user } = useAuthStore();
   const role = user?.role?.toLowerCase() || '';
   const isSuperAdmin = role === 'super_admin';
+
+  const createPaymentMutation = useMutation({
+    mutationFn: async (data: { userId: string; amount: number; type: string; description?: string }) => {
+      const res = await apiClient.post('/transactions/admin', data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-transactions'] });
+      setIsAddPaymentOpen(false);
+      setAddPaymentForm({ userId: '', amount: '', type: 'credit', description: '' });
+    },
+  });
+
+  useEffect(() => {
+    if (isAddPaymentOpen) {
+      apiClient.get('/users?role=client').then(res => setAddPaymentUsers(res.data || [])).catch(() => {});
+    }
+  }, [isAddPaymentOpen]);
 
   // Fetch transactions
   const { data: transactions = [] } = useQuery<Transaction[]>({
@@ -329,6 +353,13 @@ export default function PaymentsPage() {
           <p className="text-slate-500 text-sm mt-1">Monitor transactions, payouts and platform earnings</p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsAddPaymentOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white text-sm font-medium hover:from-[#9A7540] hover:to-[#795825] transition-all shadow-md shadow-[#B28B53]/20"
+          >
+            <Plus className="w-4 h-4" />
+            Add Payment
+          </button>
           <div className="flex items-center gap-2 bg-white rounded-full px-4 py-2 border border-slate-200 shadow-sm">
             <Calendar className="w-4 h-4 text-slate-400" />
             <span className="text-xs font-medium text-slate-700">
@@ -941,6 +972,69 @@ export default function PaymentsPage() {
             <Button type="button" variant="secondary" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={updateMutation.isPending}>
               {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Payment Modal */}
+      <Modal isOpen={isAddPaymentOpen} onClose={() => setIsAddPaymentOpen(false)} title="Add New Payment">
+        <form onSubmit={(e) => { e.preventDefault(); createPaymentMutation.mutate({ userId: addPaymentForm.userId, amount: parseFloat(addPaymentForm.amount), type: addPaymentForm.type, description: addPaymentForm.description }); }} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">User *</label>
+            <select
+              value={addPaymentForm.userId}
+              onChange={(e) => setAddPaymentForm({ ...addPaymentForm, userId: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="">Select a user</option>
+              {addPaymentUsers.map((u: any) => (
+                <option key={u.id} value={u.id}>{u.name || u.email}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Amount *</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={addPaymentForm.amount}
+              onChange={(e) => setAddPaymentForm({ ...addPaymentForm, amount: e.target.value })}
+              required
+              placeholder="0.00"
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Type *</label>
+            <select
+              value={addPaymentForm.type}
+              onChange={(e) => setAddPaymentForm({ ...addPaymentForm, type: e.target.value })}
+              required
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
+            >
+              <option value="credit">Credit</option>
+              <option value="debit">Debit</option>
+              <option value="payment">Payment</option>
+              <option value="refund">Refund</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Description</label>
+            <textarea
+              value={addPaymentForm.description}
+              onChange={(e) => setAddPaymentForm({ ...addPaymentForm, description: e.target.value })}
+              rows={3}
+              className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 resize-none"
+              placeholder="Optional payment description..."
+            />
+          </div>
+          <div className="flex justify-end gap-3 mt-6">
+            <Button type="button" variant="secondary" onClick={() => setIsAddPaymentOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={createPaymentMutation.isPending}>
+              {createPaymentMutation.isPending ? 'Creating...' : 'Create Payment'}
             </Button>
           </div>
         </form>

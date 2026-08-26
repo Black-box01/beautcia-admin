@@ -58,8 +58,10 @@ const siteGroups = [
     icon: Laptop,
     children: [
       { name: 'Content', href: '/dashboard/sites/vendor-landing/content' },
+      { name: 'Blog', href: '/dashboard/sites/vendor-landing/blog' },
       { name: 'Testimonials', href: '/dashboard/sites/vendor-landing/testimonials' },
       { name: 'FAQs', href: '/dashboard/sites/vendor-landing/faqs' },
+      { name: 'Analytics', href: '/dashboard/sites/vendor-landing/analytics' },
     ],
   },
   {
@@ -67,8 +69,10 @@ const siteGroups = [
     icon: Smartphone,
     children: [
       { name: 'Content', href: '/dashboard/sites/customer-landing/content' },
+      { name: 'Blog', href: '/dashboard/sites/customer-landing/blog' },
       { name: 'Testimonials', href: '/dashboard/sites/customer-landing/testimonials' },
       { name: 'FAQs', href: '/dashboard/sites/customer-landing/faqs' },
+      { name: 'Analytics', href: '/dashboard/sites/customer-landing/analytics' },
     ],
   },
 ];
@@ -103,12 +107,19 @@ const breadcrumbLabels: Record<string, string> = {
   '/dashboard/sites/main-website/analytics': 'Analytics',
   '/dashboard/sites/vendor-landing': 'Vendor Landing',
   '/dashboard/sites/vendor-landing/content': 'Content',
+  '/dashboard/sites/vendor-landing/blog': 'Blog',
+  '/dashboard/sites/vendor-landing/blog/new': 'New Post',
   '/dashboard/sites/vendor-landing/faqs': 'FAQs',
   '/dashboard/sites/vendor-landing/testimonials': 'Testimonials',
+  '/dashboard/sites/vendor-landing/analytics': 'Analytics',
   '/dashboard/sites/customer-landing': 'Customer Landing',
   '/dashboard/sites/customer-landing/content': 'Content',
+  '/dashboard/sites/customer-landing/blog': 'Blog',
+  '/dashboard/sites/customer-landing/blog/new': 'New Post',
   '/dashboard/sites/customer-landing/faqs': 'FAQs',
   '/dashboard/sites/customer-landing/testimonials': 'Testimonials',
+  '/dashboard/sites/customer-landing/analytics': 'Analytics',
+  '/dashboard/sites/main-website/blog/new': 'New Post',
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
