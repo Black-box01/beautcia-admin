@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -35,6 +35,9 @@ interface Report {
   businessName: string;
   bookingDate: string;
   status: string;
+  attachments?: string[];
+  paymentAmount?: number;
+  paymentDescription?: string;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -75,6 +78,7 @@ export default function DisputesPage() {
   const [disputePage, setDisputePage] = useState(1);
   const [reportPage, setReportPage] = useState(1);
   const [resolveConfirm, setResolveConfirm] = useState<string | null>(null);
+  const [expandedReport, setExpandedReport] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -178,7 +182,7 @@ export default function DisputesPage() {
   };
 
   const handleExportReports = () => {
-    const headers = ['Reason', 'Reporter', 'Reporter Email', 'Business', 'Booking Date', 'Status'];
+    const headers = ['Reason', 'Reporter', 'Reporter Email', 'Business', 'Booking Date', 'Status', 'Payment Amount', 'Payment Description', 'Attachments'];
     const rows = filteredReports.map((r: Report) => [
       r.reason || '',
       r.reporterName || '',
@@ -186,6 +190,9 @@ export default function DisputesPage() {
       r.businessName || '',
       r.bookingDate || '',
       r.status || '',
+      r.paymentAmount != null ? `₦${Number(r.paymentAmount).toLocaleString()}` : '',
+      r.paymentDescription || '',
+      r.attachments?.length ? `${r.attachments.length} file(s)` : '',
     ]);
     downloadCSV('reports-export', headers, rows);
   };
@@ -486,42 +493,151 @@ export default function DisputesPage() {
                       <th className="text-left text-[10px] font-bold text-[#807568] uppercase px-6 py-3">Reporter</th>
                       <th className="text-left text-[10px] font-bold text-[#807568] uppercase px-6 py-3">Business</th>
                       <th className="text-left text-[10px] font-bold text-[#807568] uppercase px-6 py-3">Booking Date</th>
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase px-6 py-3">Payment</th>
                       <th className="text-left text-[10px] font-bold text-[#807568] uppercase px-6 py-3">Status</th>
                       <th className="text-left text-[10px] font-bold text-[#807568] uppercase px-6 py-3">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#d2c4b5]/10">
                     {paginatedReports.map((report: any) => (
-                      <tr key={report.id} className="hover:bg-[#B28B53]/5 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="font-semibold text-sm text-[#0b1c30]">{report.reason}</div>
-                          <div className="text-xs text-[#5f5e5e] mt-1 max-w-[250px] truncate">{report.description}</div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="text-sm text-[#0b1c30]">{report.reporterName}</div>
-                          <div className="text-xs text-[#5f5e5e]">{report.reporterEmail}</div>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-[#0b1c30]">{report.businessName}</td>
-                        <td className="px-6 py-4 text-xs text-[#5f5e5e]">
-                          {new Date(report.bookingDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={cn('px-2.5 py-1 rounded text-[10px] font-bold uppercase', statusColors[report.status] || 'bg-gray-100 text-gray-700')}>
-                            {report.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          {report.status === 'pending' && (
-                            <button
-                              onClick={() => setResolveConfirm(report.id)}
-                              disabled={resolveMutation.isPending}
-                              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition-colors text-xs font-bold disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Resolve
-                            </button>
-                          )}
-                        </td>
-                      </tr>
+                      <React.Fragment key={report.id}>
+                        <tr className="hover:bg-[#B28B53]/5 transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="font-semibold text-sm text-[#0b1c30]">{report.reason}</div>
+                            <div className="text-xs text-[#5f5e5e] mt-1 max-w-[250px] truncate">{report.description}</div>
+                            {report.attachments && report.attachments.length > 0 && (
+                              <div className="flex items-center gap-1 mt-1">
+                                <span className="text-[10px] text-[#807568]">📎 {report.attachments.length}</span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="text-sm text-[#0b1c30]">{report.reporterName}</div>
+                            <div className="text-xs text-[#5f5e5e]">{report.reporterEmail}</div>
+                          </td>
+                          <td className="px-6 py-4 text-sm text-[#0b1c30]">{report.businessName}</td>
+                          <td className="px-6 py-4 text-xs text-[#5f5e5e]">
+                            {new Date(report.bookingDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                          </td>
+                          <td className="px-6 py-4">
+                            {report.paymentAmount != null ? (
+                              <div>
+                                <div className="text-sm font-semibold text-[#0b1c30]">₦{Number(report.paymentAmount).toLocaleString()}</div>
+                                {report.paymentDescription && (
+                                  <div className="text-[10px] text-[#5f5e5e] max-w-[120px] truncate">{report.paymentDescription}</div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#807568]">—</span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={cn('px-2.5 py-1 rounded text-[10px] font-bold uppercase', statusColors[report.status] || 'bg-gray-100 text-gray-700')}>
+                              {report.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => setExpandedReport(expandedReport === report.id ? null : report.id)}
+                                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-[#795825] hover:bg-[#795825]/10 rounded transition-colors"
+                              >
+                                {expandedReport === report.id ? 'Hide' : 'Details'}
+                              </button>
+                              {report.status === 'pending' && (
+                                <button
+                                  onClick={() => setResolveConfirm(report.id)}
+                                  disabled={resolveMutation.isPending}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition-colors text-xs font-bold disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Resolve
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+
+                        {/* Expanded Detail Row */}
+                        {expandedReport === report.id && (
+                          <tr>
+                            <td colSpan={7} className="px-6 py-4 bg-[#faf8f5]">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                {/* Report Info */}
+                                <div>
+                                  <h4 className="text-xs font-bold text-[#807568] uppercase mb-2">Report Details</h4>
+                                  <div className="space-y-2">
+                                    <div>
+                                      <span className="text-[10px] text-[#807568]">Reason</span>
+                                      <p className="text-sm text-[#0b1c30]">{report.reason}</p>
+                                    </div>
+                                    {report.description && (
+                                      <div>
+                                        <span className="text-[10px] text-[#807568]">Description</span>
+                                        <p className="text-sm text-[#0b1c30]">{report.description}</p>
+                                      </div>
+                                    )}
+                                    <div>
+                                      <span className="text-[10px] text-[#807568]">Reporter</span>
+                                      <p className="text-sm text-[#0b1c30]">{report.reporterName} ({report.reporterEmail})</p>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-[#807568]">Business</span>
+                                      <p className="text-sm text-[#0b1c30]">{report.businessName}</p>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Payment Info */}
+                                <div>
+                                  <h4 className="text-xs font-bold text-[#807568] uppercase mb-2">Payment / Deposit</h4>
+                                  {report.paymentAmount != null ? (
+                                    <div className="space-y-2">
+                                      <div>
+                                        <span className="text-[10px] text-[#807568]">Amount</span>
+                                        <p className="text-lg font-bold text-[#0b1c30]">₦{Number(report.paymentAmount).toLocaleString()}</p>
+                                      </div>
+                                      {report.paymentDescription && (
+                                        <div>
+                                          <span className="text-[10px] text-[#807568]">Description</span>
+                                          <p className="text-sm text-[#0b1c30]">{report.paymentDescription}</p>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <p className="text-sm text-[#807568] italic">No payment details provided</p>
+                                  )}
+                                </div>
+
+                                {/* Attachments */}
+                                <div>
+                                  <h4 className="text-xs font-bold text-[#807568] uppercase mb-2">Attachments</h4>
+                                  {report.attachments && report.attachments.length > 0 ? (
+                                    <div className="grid grid-cols-3 gap-2">
+                                      {report.attachments.map((url: string, idx: number) => (
+                                        <a
+                                          key={idx}
+                                          href={url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="block rounded-lg overflow-hidden border border-[#d2c4b5]/20 hover:border-[#795825]/40 transition-colors"
+                                        >
+                                          <img
+                                            src={url}
+                                            alt={`Attachment ${idx + 1}`}
+                                            className="w-full h-20 object-cover"
+                                          />
+                                        </a>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <p className="text-sm text-[#807568] italic">No attachments</p>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                     ))}
                   </tbody>
                 </table>
