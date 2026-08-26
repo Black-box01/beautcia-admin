@@ -10,7 +10,7 @@ import { downloadCSV, downloadMultiSectionCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
 import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { StatsCard } from '@/components/ui/stats-card';
-import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3, Download } from 'lucide-react';
+import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3, Download, Megaphone } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar
@@ -222,7 +222,7 @@ export default function DashboardPage() {
   const cityPerformance = stats?.cityPerformance?.length
     ? stats.cityPerformance.map((c: any) => ({
         name: c.name,
-        revenue: `\u20a6${(c.users * 1200 / 1000000).toFixed(1)}M`,
+        revenue: c.revenue > 0 ? formatCurrency(c.revenue) : '\u20a60',
         users: `${c.users.toLocaleString()} Active Users`,
         percentage: Math.min(Math.round((c.users / (stats.cityPerformance[0]?.users || 1)) * 100), 100),
       }))
@@ -250,6 +250,7 @@ export default function DashboardPage() {
   // Role-based user counts (from date-filtered users)
   const clientCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'client').length;
   const adminCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'admin').length;
+  const marketerCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'marketer').length;
   const superAdminCount = Math.max(0, filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - (hasDateFilter ? 0 : 1));
 
   // Business completion counts (from date-filtered businesses)
@@ -428,7 +429,7 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportTopCities = () => {
-    downloadCSV('top-cities', ['City', 'Users', 'Revenue'], (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, `\u20a6${(c.users * 1200 / 1000000).toFixed(1)}M`]));
+    downloadCSV('top-cities', ['City', 'Users', 'Revenue'], (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, c.revenue ? `\u20a6${c.revenue.toLocaleString()}` : '\u20a60']));
     setExportDropdownOpen(false);
   };
   const exportDisputes = () => {
@@ -467,7 +468,7 @@ export default function DashboardPage() {
     sections.push({ title: 'Top Services', headers: ['Service', 'Count', 'Growth'], rows: topServices.map((s: any) => [s.name, s.count, s.growth]) });
     sections.push({ title: 'Device Breakdown', headers: ['Device', 'Count'], rows: deviceData.map((d: any) => [d.name, d.value]) });
     sections.push({ title: 'Conversion Funnel Analytics', headers: ['Stage', 'Value', 'Conversion %'], rows: funnelData.map((f: any) => [f.label, f.value, f.conversionFromPrev ?? '']) });
-    sections.push({ title: 'Top Cities Performance', headers: ['City', 'Users', 'Revenue'], rows: (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, `\u20a6${(c.users * 1200 / 1000000).toFixed(1)}M`]) });
+    sections.push({ title: 'Top Cities Performance', headers: ['City', 'Users', 'Revenue'], rows: (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, c.revenue ? `\u20a6${c.revenue.toLocaleString()}` : '\u20a60']) });
     sections.push({ title: 'Dispute & Resolution Center', headers: ['ID', 'Reason', 'Status', 'Date'], rows: (stats?.recentDisputes || []).map((d: any) => [d.id?.slice(0, 8) || '', d.reason || '', d.status || '', d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '']) });
     sections.push({ title: 'Conversion Growth', headers: ['Month', 'Rate (%)'], rows: conversionGrowthData.map((d: any) => [d.month, d.rate]) });
     sections.push({ title: 'Traffic Sources', headers: ['Source', 'Percentage'], rows: trafficSources.map((t: any) => [t.name, `${t.percentage}%`]) });
@@ -582,6 +583,13 @@ export default function DashboardPage() {
           title="Admins"
           value={adminCount.toLocaleString()}
           icon={Shield}
+          trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
+          sparklineData={usersSparkline}
+        />
+        <StatsCard
+          title="Marketers"
+          value={marketerCount.toLocaleString()}
+          icon={Megaphone}
           trend={{ value: '0%', isPositive: true, label: 'unchanged' }}
           sparklineData={usersSparkline}
         />
