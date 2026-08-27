@@ -224,7 +224,12 @@ export default function DisputesPage() {
     downloadCSV('reports-export', headers, rows);
   };
 
-  useRegisterExport('/dashboard/disputes', handleExportDisputes);
+  const handleExportCurrent = () => {
+    if (activeTab === 'disputes') handleExportDisputes();
+    else handleExportReports();
+  };
+
+  useRegisterExport('/dashboard/disputes', handleExportCurrent);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full">

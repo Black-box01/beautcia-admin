@@ -8,6 +8,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select } from '@/components/ui/select';
 import { cn, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { downloadCSV } from '@/lib/export-utils';
 import { RefreshCw } from 'lucide-react';
 import {
   MessageSquare, MailOpen, AlertCircle, Search, Send, Trash2, Eye, ChevronLeft, ChevronRight, X,
@@ -48,9 +51,15 @@ export default function SupportPage() {
     },
   });
 
-  const messages: SupportMessage[] = Array.isArray(data)
+  const allMessages: SupportMessage[] = Array.isArray(data)
     ? (data as SupportMessage[])
     : ((data as { messages?: SupportMessage[] })?.messages as SupportMessage[] | undefined) || [];
+
+  const { dateFrom, dateTo } = useDashboardStore();
+  const messages: SupportMessage[] = useMemo(
+    () => filterByDateRange(allMessages, dateFrom, dateTo, 'timestamp' as any),
+    [allMessages, dateFrom, dateTo]
+  );
 
   useEffect(() => {
     if (error) {
@@ -226,6 +235,21 @@ export default function SupportPage() {
       updateMutation.mutate({ id: message.id, data: { isRead: true } });
     }
   };
+
+  const handleExportSupport = () => {
+    const headers = ['User', 'Email', 'Message', 'Priority', 'Read', 'Timestamp'];
+    const rows = filteredMessages.map((m: SupportMessage) => [
+      m.user?.name || 'Unknown',
+      m.user?.email || '',
+      m.message || '',
+      m.priority || 'normal',
+      m.isRead ? 'Yes' : 'No',
+      m.timestamp ? new Date(m.timestamp).toLocaleString() : '',
+    ]);
+    downloadCSV('support-messages', headers, rows);
+  };
+
+  useRegisterExport('/dashboard/support', handleExportSupport);
 
   const handleDelete = (message: SupportMessage) => {
     setDeleteConfirm(message);

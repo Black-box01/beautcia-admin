@@ -4,6 +4,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { cn, formatDate } from '@/lib/utils';
+import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
+import { useRegisterExport } from '@/hooks/use-register-export';
+import { downloadCSV } from '@/lib/export-utils';
 import {
   MapPin, Navigation, Clock, Building2, User, Search, ExternalLink,
   ChevronLeft, ChevronRight, CheckCircle2, AlertCircle, UserCircle,
@@ -73,8 +76,14 @@ export default function AppointmentLocationsPage() {
     enabled: activeTab === 'client',
   });
 
-  const locations = activeTab === 'vendor' ? vendorLocations : clientLocations;
+  const allLocations = activeTab === 'vendor' ? vendorLocations : clientLocations;
   const isLoading = activeTab === 'vendor' ? isLoadingVendors : isLoadingClients;
+
+  const { dateFrom, dateTo } = useDashboardStore();
+  const locations = useMemo(
+    () => filterByDateRange(allLocations as any[], dateFrom, dateTo, 'capturedAt' as any) as typeof allLocations,
+    [allLocations, dateFrom, dateTo]
+  );
 
   // ─── Computed ──────────────────────────────────────────────────────────────
 
@@ -181,6 +190,26 @@ export default function AppointmentLocationsPage() {
     }
     return pages;
   }, [totalPages, page]);
+
+  const handleExportLocations = () => {
+    const headers = activeTab === 'vendor'
+      ? ['Business', 'Client', 'Service', 'Address', 'City', 'Status', 'Latitude', 'Longitude', 'Captured']
+      : ['Business', 'Client', 'Service', 'Address', 'City', 'Status', 'Latitude', 'Longitude', 'Captured'];
+    const rows = filtered.map((loc) => {
+      const isVendor = activeTab === 'vendor';
+      const addr = isVendor ? (loc as VendorLocation).vendorStartAddress : (loc as ClientLocation).clientStartAddress;
+      const city = isVendor ? (loc as VendorLocation).vendorStartCity : (loc as ClientLocation).clientStartCity;
+      const coords = getCoords(loc);
+      return [
+        loc.businessName || '', loc.clientName || '', loc.serviceName || '',
+        addr || '', city || '', loc.status || '',
+        coords.lat, coords.lng, loc.capturedAt ? new Date(loc.capturedAt).toLocaleString() : '',
+      ];
+    });
+    downloadCSV(`${activeTab}-locations`, headers, rows);
+  };
+
+  useRegisterExport('/dashboard/vendor-locations', handleExportLocations);
 
   const formatAddress = (loc: VendorLocation | ClientLocation) => {
     const addr = activeTab === 'vendor'
