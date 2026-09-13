@@ -155,13 +155,37 @@ export default function DashboardPage() {
         }));
       })()
     : [];
+  // Format revenue with appropriate unit (no forced millions)
+  const formatRevenue = (amount: number): string => {
+    if (amount === 0) return '\u20a60';
+    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
+    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
+    return `\u20a6${amount.toLocaleString()}`;
+  };
+
+  // Format currency for display
+  const formatCurrency = (amount: number): string => {
+    if (amount === 0) return '\u20a60';
+    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
+    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
+    return `\u20a6${amount.toLocaleString()}`;
+  };
+
   const cityPerformance = stats?.cityPerformance?.length
-    ? stats.cityPerformance.map((c: any) => ({
-        name: c.name,
-        revenue: c.revenue > 0 ? formatCurrency(c.revenue) : '\u20a60',
-        users: `${c.users.toLocaleString()} Active Users`,
-        percentage: Math.min(Math.round((c.users / (stats.cityPerformance[0]?.users || 1)) * 100), 100),
-      }))
+    ? stats.cityPerformance.map((c: any) => {
+        const activeUsers = Number(c.users) || 0;
+        const registeredUsers = Number(c.registeredUsers) || 0;
+        const revenue = Number(c.revenue) || 0;
+        const maxRevenue = Number(stats.cityPerformance[0]?.revenue) || 1;
+        return {
+          name: c.name || 'Unknown',
+          revenue: revenue > 0 ? formatCurrency(revenue) : '\u20a60',
+          activeUsers,
+          registeredUsers,
+          bookings: Number(c.bookings) || 0,
+          percentage: Math.min(Math.round((revenue / maxRevenue) * 100), 100),
+        };
+      })
     : [];
   const disputeItems = stats?.recentDisputes?.length
     ? stats.recentDisputes.slice(0, 2).map((d: any) => ({
@@ -255,22 +279,6 @@ export default function DashboardPage() {
   // Trend percentages from API
   const usersTrend = stats?.trends?.usersGrowth || { value: '0%', isPositive: true };
   const bookingsTrend = stats?.trends?.bookingsGrowth || { value: '0%', isPositive: true };
-
-  // Format revenue with appropriate unit (no forced millions)
-  const formatRevenue = (amount: number): string => {
-    if (amount === 0) return '\u20a60';
-    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
-    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
-    return `\u20a6${amount.toLocaleString()}`;
-  };
-
-  // Format currency for display
-  const formatCurrency = (amount: number): string => {
-    if (amount === 0) return '\u20a60';
-    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
-    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
-    return `\u20a6${amount.toLocaleString()}`;
-  };
 
   // Revenue data from API
   const revenueTotal = stats?.revenue?.total || 0;
@@ -970,7 +978,7 @@ export default function DashboardPage() {
               <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Top Cities Performance</h4>
               <p className="text-[10px] text-[#5f5e5e]">Regional booking distribution and revenue density</p>
             </div>
-            <button className="text-[#795825] text-xs font-semibold">View Heatmap</button>
+            <div />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             {cityPerformance.length === 0 ? (
@@ -987,7 +995,10 @@ export default function DashboardPage() {
                     style={{ width: `${city.percentage}%`, opacity: city.percentage > 50 ? 1 : city.percentage > 30 ? 0.7 : city.percentage > 20 ? 0.5 : 0.3 }}
                   />
                 </div>
-                <p className="text-[9px] text-[#807568]">{city.users}</p>
+                <div className="flex justify-between text-[9px] text-[#807568]">
+                  <span>{city.activeUsers.toLocaleString()} Active Users</span>
+                  <span>{city.registeredUsers.toLocaleString()} Registered</span>
+                </div>
               </div>
             ))}
           </div>

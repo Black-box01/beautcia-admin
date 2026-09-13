@@ -12,6 +12,7 @@ import { useForm } from 'react-hook-form';
 import { AlertDialog } from '@/components/ui/confirm-dialog';
 import {
   Bell, Send, Users, UserCheck, AlertCircle, CheckCircle, Loader2, Mail, UserX, Search,
+  History, Clock, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 
 interface User {
@@ -40,7 +41,7 @@ interface EmailFormData {
 }
 
 export default function NotificationsPage() {
-  const [activeTab, setActiveTab] = useState<'push' | 'email'>('push');
+  const [activeTab, setActiveTab] = useState<'push' | 'email' | 'history'>('push');
   const [isSendingPush, setIsSendingPush] = useState(false);
   const [pushResult, setPushResult] = useState<any>(null);
   const [selectedPushUsers, setSelectedPushUsers] = useState<string[]>([]);
@@ -49,6 +50,9 @@ export default function NotificationsPage() {
   const [emailResult, setEmailResult] = useState<any>(null);
   const [selectedEmailUsers, setSelectedEmailUsers] = useState<string[]>([]);
   const [emailUserSearch, setEmailUserSearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState('all');
 
   const pushForm = useForm<PushFormData>({ mode: 'onChange', defaultValues: { targetType: 'all' } });
   const emailForm = useForm<EmailFormData>({ mode: 'onChange', defaultValues: { targetType: 'all' } });
@@ -62,6 +66,29 @@ export default function NotificationsPage() {
       const response = await apiClient.get('/users');
       return response.data || [];
     },
+  });
+
+  // Notification history query
+  const { data: historyData, isLoading: historyLoading, refetch: refetchHistory } = useQuery({
+    queryKey: ['notification-history', historyPage, historyTypeFilter, historySearch],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(historyPage), limit: '10' });
+      if (historyTypeFilter !== 'all') params.set('type', historyTypeFilter);
+      if (historySearch) params.set('search', historySearch);
+      const response = await apiClient.get(`/notifications/history?${params.toString()}`);
+      return response.data;
+    },
+    enabled: activeTab === 'history',
+  });
+
+  // Notification stats query
+  const { data: notifStats } = useQuery({
+    queryKey: ['notification-stats'],
+    queryFn: async () => {
+      const response = await apiClient.get('/notifications/stats');
+      return response.data;
+    },
+    enabled: activeTab === 'history',
   });
 
   const usersWithPushTokens = users.filter((u: User) => u.pushToken);
@@ -288,9 +315,22 @@ export default function NotificationsPage() {
           <Mail className="w-4 h-4" />
           Email Notifications
         </button>
+        <button
+          onClick={() => setActiveTab('history')}
+          className={cn(
+            'px-5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors flex items-center gap-2',
+            activeTab === 'history'
+              ? 'border-[#795825] text-[#795825]'
+              : 'border-transparent text-[#5f5e5e] hover:text-[#0b1c30]'
+          )}
+        >
+          <History className="w-4 h-4" />
+          History
+        </button>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards — only show for push/email tabs */}
+      {activeTab !== 'history' && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((kpi) => (
           <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
@@ -304,6 +344,7 @@ export default function NotificationsPage() {
           </div>
         ))}
       </div>
+      )}
 
       {/* Push Notification Form */}
       {activeTab === 'push' && (
@@ -501,6 +542,165 @@ export default function NotificationsPage() {
       {/* Results */}
       {activeTab === 'push' && renderResult(pushResult, 'push')}
       {activeTab === 'email' && renderResult(emailResult, 'email')}
+
+      {/* History Tab */}
+      {activeTab === 'history' && (
+        <>
+          {/* History KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { title: 'Total Sent', value: notifStats?.totalAll || 0, icon: Send, color: '#795825', bg: '#B28B53' },
+              { title: 'Push Sent', value: notifStats?.totalPush || 0, icon: Bell, color: '#2563eb', bg: '#eff6ff' },
+              { title: 'Emails Sent', value: notifStats?.totalEmail || 0, icon: Mail, color: '#16a34a', bg: '#dcfce7' },
+              { title: 'Successful', value: (parseInt(notifStats?.pushSuccess || '0') + parseInt(notifStats?.emailSuccess || '0')), icon: CheckCircle, color: '#16a34a', bg: '#dcfce7' },
+            ].map((kpi) => (
+              <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#807568] uppercase tracking-wider">{kpi.title}</span>
+                  <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: kpi.bg }}>
+                    <kpi.icon className="w-5 h-5" style={{ color: kpi.color }} />
+                  </div>
+                </div>
+                <div className="text-2xl font-bold text-[#0b1c30]">{kpi.value.toLocaleString()}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* History Table */}
+          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#d2c4b5]/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#0b1c30]">Notification Log</h2>
+                <p className="text-sm text-[#5f5e5e] mt-1">All notifications sent to users</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#807568]" />
+                  <input
+                    type="text"
+                    placeholder="Search recipient or title..."
+                    value={historySearch}
+                    onChange={(e) => { setHistorySearch(e.target.value); setHistoryPage(1); }}
+                    className="pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53] w-64"
+                  />
+                </div>
+                <select
+                  value={historyTypeFilter}
+                  onChange={(e) => { setHistoryTypeFilter(e.target.value); setHistoryPage(1); }}
+                  className="px-3 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#B28B53]"
+                >
+                  <option value="all">All Types</option>
+                  <option value="push">Push</option>
+                  <option value="email">Email</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              {historyLoading ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#B28B53]" />
+                  <span className="ml-2 text-sm text-[#807568]">Loading history...</span>
+                </div>
+              ) : !historyData?.logs?.length ? (
+                <div className="text-center py-16">
+                  <Clock className="w-10 h-10 text-[#d2c4b5] mx-auto mb-3" />
+                  <p className="text-sm text-[#807568]">No notifications sent yet</p>
+                  <p className="text-xs text-[#807568] mt-1">Notification history will appear here once you send push or email notifications.</p>
+                </div>
+              ) : (
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-[#d2c4b5]/10">
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Date</th>
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Type</th>
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Recipient</th>
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Title / Subject</th>
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Sent By</th>
+                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#d2c4b5]/10">
+                    {historyData.logs.map((log: any) => (
+                      <tr key={log.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                        <td className="px-6 py-3">
+                          <div className="text-xs font-medium text-[#0b1c30]">
+                            {new Date(log.createdAt).toLocaleDateString()}
+                          </div>
+                          <div className="text-[10px] text-[#807568]">
+                            {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                        </td>
+                        <td className="px-6 py-3">
+                          <span className={cn(
+                            'inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full',
+                            log.type === 'push' ? 'bg-blue-50 text-blue-700' : 'bg-green-50 text-green-700'
+                          )}>
+                            {log.type === 'push' ? <Bell className="w-3 h-3" /> : <Mail className="w-3 h-3" />}
+                            {log.type}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3">
+                          <div className="text-xs font-medium text-[#0b1c30]">{log.recipientName || 'Unknown'}</div>
+                          <div className="text-[10px] text-[#807568]">{log.recipientEmail || ''}</div>
+                        </td>
+                        <td className="px-6 py-3">
+                          <div className="text-xs text-[#0b1c30] max-w-xs truncate" title={log.title || ''}>
+                            {log.title || 'No title'}
+                          </div>
+                        </td>
+                        <td className="px-6 py-3">
+                          <div className="text-xs font-medium text-[#0b1c30]">{log.sentByName || 'Admin'}</div>
+                          <div className="text-[10px] text-[#807568]">{log.sentByEmail || ''}</div>
+                        </td>
+                        <td className="px-6 py-3">
+                          <span className={cn(
+                            'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full',
+                            log.status === 'success'
+                              ? 'bg-green-50 text-green-700'
+                              : 'bg-red-50 text-red-700'
+                          )}>
+                            {log.status === 'success' ? <CheckCircle className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
+                            {log.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Pagination */}
+            {historyData?.total > 10 && (
+              <div className="flex items-center justify-between px-6 py-3 border-t border-[#d2c4b5]/10">
+                <span className="text-xs text-[#807568]">
+                  Showing {((historyPage - 1) * 10) + 1}–{Math.min(historyPage * 10, historyData.total)} of {historyData.total}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setHistoryPage(p => Math.max(1, p - 1))}
+                    disabled={historyPage === 1}
+                    className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#B28B53]/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-xs font-semibold text-[#0b1c30] px-2">
+                    Page {historyPage} of {Math.ceil(historyData.total / 10)}
+                  </span>
+                  <button
+                    onClick={() => setHistoryPage(p => p + 1)}
+                    disabled={historyPage >= Math.ceil(historyData.total / 10)}
+                    className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#B28B53]/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
