@@ -27,7 +27,7 @@ export default function DashboardPage() {
     }
   }, [isMarketer, router]);
 
-  const { data: users } = useQuery({
+  const { data: users, isLoading: usersLoading } = useQuery({
     queryKey: ['users'],
     queryFn: async () => {
       try {
@@ -37,25 +37,23 @@ export default function DashboardPage() {
         return [];
       }
     },
-    retry: false,
     enabled: !isMarketer,
   });
 
-  const { data: businesses } = useQuery({
-    queryKey: ['businesses'],
+  const { data: businesses, isLoading: businessesLoading } = useQuery({
+    queryKey: ['businesses', { light: true }],
     queryFn: async () => {
       try {
-        const response = await apiClient.get('/businesses');
+        const response = await apiClient.get('/businesses', { params: { light: 'true' } });
         return response.data;
       } catch {
         return [];
       }
     },
-    retry: false,
     enabled: !isMarketer,
   });
 
-  const { data: bookings } = useQuery({
+  const { data: bookings, isLoading: bookingsLoading } = useQuery({
     queryKey: ['bookings'],
     queryFn: async () => {
       try {
@@ -65,12 +63,11 @@ export default function DashboardPage() {
         return [];
       }
     },
-    retry: false,
     enabled: !isMarketer,
   });
 
   // Fetch comprehensive dashboard stats from analytics endpoint
-  const { data: dashboardStatsResponse } = useQuery({
+  const { data: dashboardStatsResponse, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboardStats'],
     queryFn: async () => {
       try {
@@ -80,7 +77,6 @@ export default function DashboardPage() {
         return null;
       }
     },
-    retry: false,
     enabled: !isMarketer,
   });
 
@@ -88,6 +84,39 @@ export default function DashboardPage() {
   const { dateFrom, dateTo } = useDashboardStore();
 
   if (isMarketer) return null;
+
+  // Show skeleton on first load when all queries are still pending
+  const isInitialLoad = (usersLoading || businessesLoading || bookingsLoading || statsLoading) && !dashboardStatsResponse;
+  if (isInitialLoad) {
+    return (
+      <div className="space-y-6 max-w-[1600px] mx-auto w-full">
+        <div className="flex items-center justify-between">
+          <div className="h-7 w-52 bg-gray-200 rounded animate-pulse" />
+          <div className="h-9 w-28 bg-gray-200 rounded-lg animate-pulse" />
+        </div>
+        {/* KPI skeleton cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="bg-white p-5 rounded-xl border border-[#d2c4b5]/30 animate-pulse">
+              <div className="h-3 w-24 bg-gray-200 rounded mb-3" />
+              <div className="h-8 w-16 bg-gray-200 rounded" />
+            </div>
+          ))}
+        </div>
+        {/* Chart skeleton */}
+        <div className="grid grid-cols-12 gap-6">
+          <div className="col-span-12 xl:col-span-6 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 animate-pulse">
+            <div className="h-4 w-32 bg-gray-200 rounded mb-6" />
+            <div className="h-64 bg-gray-100 rounded-lg" />
+          </div>
+          <div className="col-span-12 xl:col-span-6 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 animate-pulse">
+            <div className="h-4 w-36 bg-gray-200 rounded mb-6" />
+            <div className="h-64 bg-gray-100 rounded-lg" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Derive data from API response with fallbacks
   const stats = dashboardStatsResponse;
