@@ -41,7 +41,6 @@ interface EmailFormData {
 }
 
 interface ScheduleFormData {
-  channels: 'push' | 'email' | 'both';
   title: string;
   body: string;
   targetType: 'all' | 'role' | 'specific' | 'unverified';
@@ -68,9 +67,397 @@ interface ScheduledNotification {
   createdAt: string;
 }
 
+interface ScheduleSectionProps {
+  channel: 'push' | 'email';
+  schedules: ScheduledNotification[];
+  schedulesLoading: boolean;
+  onAction: (id: string, action: 'pause' | 'resume' | 'cancel' | 'run-now') => Promise<any>;
+  actionBusy: string | null;
+  users: User[];
+  usersLoading: boolean;
+  renderUserSelection: (
+    selectedUsers: string[],
+    setSelectedUsers: React.Dispatch<React.SetStateAction<string[]>>,
+    userList: User[],
+    loading: boolean,
+    emptyMessage: string,
+    searchQuery: string,
+    onSearchChange: (value: string) => void
+  ) => React.ReactNode;
+}
+
+function ScheduleNotificationSection({
+  channel,
+  schedules,
+  schedulesLoading,
+  onAction,
+  actionBusy,
+  users,
+  usersLoading,
+  renderUserSelection,
+}: ScheduleSectionProps) {
+  const queryClient = useQueryClient();
+  const isPush = channel === 'push';
+  const [isCreating, setIsCreating] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+
+  const form = useForm<ScheduleFormData>({
+    mode: 'onChange',
+    defaultValues: { targetType: 'all', recurrence: 'once' },
+  });
+  const targetType = form.watch('targetType');
+  const errors = form.formState.errors;
+
+  // Earliest selectable datetime-local value (now, in browser wall-clock)
+  const minDateTimeLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+
+  const onSubmit = form.handleSubmit(async (data) => {
+    setIsCreating(true);
+    setResult(null);
+    try {
+      const payload: any = {
+        channels: channel,
+        title: data.title,
+        body: data.body,
+        targetType: data.targetType,
+        recurrence: data.recurrence,
+        // datetime-local is browser wall-clock; Date parses locally, toISOString sends the UTC instant
+        nextRunAt: new Date(data.nextRunAt).toISOString(),
+      };
+      if (data.targetType === 'role') payload.targetRole = data.targetRole;
+      else if (data.targetType === 'specific') payload.targetUsers = selectedUsers;
+
+      const response = await apiClient.post('/notifications/admin/schedules', payload);
+      setResult(response.data);
+      if (response.data.success) {
+        form.reset({ targetType: 'all', recurrence: 'once' });
+        setSelectedUsers([]);
+        queryClient.invalidateQueries({ queryKey: ['scheduled-notifications'] });
+      }
+    } catch (error: any) {
+      setResult({ success: false, message: error.response?.data?.message || 'Failed to create schedule' });
+    } finally {
+      setIsCreating(false);
+    }
+  });
+
+  const runAction = async (id: string, action: 'pause' | 'resume' | 'cancel' | 'run-now') => {
+    setResult(null);
+    const res = await onAction(id, action);
+    setResult(res);
+  };
+
+  // Include legacy 'both' schedules so they stay manageable from either tab.
+  const channelSchedules = schedules.filter((s) => s.channels === channel || s.channels === 'both');
+
+  return (
+    <>
+      {/* Create Schedule Form */}
+      <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#d2c4b5]/10">
+          <h2 className="text-lg font-bold text-[#0b1c30]">
+            Schedule {isPush ? 'Push' : 'Email'} Notification
+          </h2>
+          <p className="text-sm text-[#5f5e5e] mt-1">
+            Automatically send {isPush ? 'push' : 'email'} notifications at a chosen time — once or recurring.
+            Delivery fires within the scheduled cron window (up to ~15 minutes after the chosen time).
+          </p>
+        </div>
+
+        <form onSubmit={onSubmit} className="p-6 space-y-5">
+          <div>
+            <label className="block text-sm font-semibold text-[#0b1c30] mb-2">
+              {isPush ? 'Notification Title *' : 'Email Subject *'}
+            </label>
+            <Input
+              {...form.register('title', {
+                required: 'Title is required',
+                maxLength: { value: 100, message: 'Title must be less than 100 characters' },
+              })}
+              placeholder={isPush ? 'Enter notification title' : 'Enter email subject'}
+              error={errors.title?.message}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Message *</label>
+            <Textarea
+              {...form.register('body', {
+                required: 'Message is required',
+                maxLength: { value: 500, message: 'Message must be less than 500 characters' },
+              })}
+              placeholder={isPush ? 'Notification message' : 'Email body (HTML or plain text)'}
+              rows={4}
+              error={errors.body?.message}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Target Audience *</label>
+            <Select
+              {...form.register('targetType', { required: 'Target audience is required' })}
+              error={errors.targetType?.message}
+              options={[
+                { value: 'all', label: 'All Users' },
+                { value: 'role', label: 'By Role' },
+                { value: 'specific', label: 'Specific Users' },
+                { value: 'unverified', label: 'Unverified Users' },
+              ]}
+            />
+          </div>
+
+          {targetType === 'role' && (
+            <div>
+              <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Select Role</label>
+              <Select
+                {...form.register('targetRole', {
+                  required: targetType === 'role' ? 'Role is required' : false,
+                })}
+                error={errors.targetRole?.message}
+                options={[
+                  { value: 'client', label: 'Clients only' },
+                  { value: 'business', label: 'Vendors only' },
+                ]}
+              />
+            </div>
+          )}
+
+          {targetType === 'specific' && renderUserSelection(
+            selectedUsers, setSelectedUsers, users, usersLoading,
+            'No users available', userSearch, setUserSearch
+          )}
+
+          {targetType === 'unverified' && (
+            <div className="flex items-start gap-2 p-3 bg-[#fffbeb] border border-[#f59e0b]/20 rounded-lg">
+              <AlertCircle className="w-4 h-4 text-[#f59e0b] mt-0.5 shrink-0" />
+              <p className="text-xs text-[#5f5e5e]">
+                Recipients are resolved when the notification fires — users who verify before then will not receive it.
+              </p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#0b1c30] mb-2">First Run Time *</label>
+              <Input
+                type="datetime-local"
+                min={minDateTimeLocal}
+                {...form.register('nextRunAt', {
+                  required: 'First run time is required',
+                  validate: (value) =>
+                    new Date(value).getTime() > Date.now() || 'First run time must be in the future',
+                })}
+                error={errors.nextRunAt?.message}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Recurrence *</label>
+              <Select
+                {...form.register('recurrence', { required: 'Recurrence is required' })}
+                error={errors.recurrence?.message}
+                options={[
+                  { value: 'once', label: 'Once (one-time)' },
+                  { value: 'daily', label: 'Daily (same time)' },
+                  { value: 'weekly', label: 'Weekly (same day & time)' },
+                  { value: 'monthly', label: 'Monthly (same day & time)' },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-[#d2c4b5]/10">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                form.reset({ targetType: 'all', recurrence: 'once' });
+                setSelectedUsers([]);
+                setResult(null);
+              }}
+              disabled={isCreating}
+            >
+              Clear Form
+            </Button>
+            <Button
+              type="submit"
+              disabled={isCreating || (targetType === 'specific' && selectedUsers.length === 0)}
+            >
+              {isCreating ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating...</>
+              ) : (
+                <><CalendarClock className="w-4 h-4 mr-2" /> Create Schedule</>
+              )}
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      {/* Schedules List */}
+      <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#d2c4b5]/10">
+          <h2 className="text-lg font-bold text-[#0b1c30]">Scheduled {isPush ? 'Push' : 'Email'} Notifications</h2>
+          <p className="text-sm text-[#5f5e5e] mt-1">Active, paused and past schedules — delivered runs appear in History</p>
+        </div>
+
+        <div className="overflow-x-auto">
+          {schedulesLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="w-6 h-6 animate-spin text-[#B28B53]" />
+              <span className="ml-2 text-sm text-[#807568]">Loading schedules...</span>
+            </div>
+          ) : channelSchedules.length === 0 ? (
+            <div className="text-center py-16">
+              <CalendarClock className="w-10 h-10 text-[#d2c4b5] mx-auto mb-3" />
+              <p className="text-sm text-[#807568]">No scheduled {isPush ? 'push' : 'email'} notifications yet</p>
+              <p className="text-xs text-[#807568] mt-1">Create one above and it will fire automatically at the scheduled time.</p>
+            </div>
+          ) : (
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-[#d2c4b5]/10">
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Title</th>
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Channels</th>
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Audience</th>
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Recurrence</th>
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Next Run</th>
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Status</th>
+                  <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Last Result</th>
+                  <th className="text-right text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d2c4b5]/10">
+                {channelSchedules.map((s) => {
+                  const audience = s.targetType === 'all' ? 'All Users'
+                    : s.targetType === 'role' ? (s.targetRole === 'business' ? 'Vendors' : 'Clients')
+                    : s.targetType === 'specific' ? `${s.targetUsers?.length || 0} user(s)`
+                    : 'Unverified Users';
+                  const editable = s.status === 'active' || s.status === 'paused';
+                  return (
+                    <tr key={s.id} className="hover:bg-[#B28B53]/5 transition-colors">
+                      <td className="px-6 py-3">
+                        <div className="text-xs font-medium text-[#0b1c30] max-w-xs truncate" title={s.title}>{s.title}</div>
+                        <div className="text-[10px] text-[#807568]">by {s.createdByName || 'Admin'}</div>
+                      </td>
+                      <td className="px-6 py-3">
+                        <span className={cn(
+                          'inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full',
+                          s.channels === 'both' ? 'bg-purple-50 text-purple-700'
+                            : s.channels === 'email' ? 'bg-green-50 text-green-700'
+                            : 'bg-blue-50 text-blue-700'
+                        )}>
+                          {s.channels === 'email' ? <Mail className="w-3 h-3" /> : <Bell className="w-3 h-3" />}
+                          {s.channels === 'both' ? 'Push + Email' : s.channels}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3 text-xs text-[#0b1c30]">{audience}</td>
+                      <td className="px-6 py-3 text-xs text-[#0b1c30] capitalize">{s.recurrence}</td>
+                      <td className="px-6 py-3">
+                        {s.status === 'active' || s.status === 'paused' ? (
+                          <>
+                            <div className="text-xs font-medium text-[#0b1c30]">
+                              {new Date(s.nextRunAt).toLocaleDateString()}
+                            </div>
+                            <div className="text-[10px] text-[#807568]">
+                              {new Date(s.nextRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-xs text-[#807568]">—</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-3">
+                        <span className={cn(
+                          'inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full',
+                          s.status === 'active' ? 'bg-[#B28B53]/10 text-[#795825]'
+                            : s.status === 'paused' ? 'bg-amber-50 text-amber-700'
+                            : s.status === 'completed' ? 'bg-blue-50 text-blue-700'
+                            : 'bg-red-50 text-red-700'
+                        )}>
+                          {s.status}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3">
+                        <div className="text-[10px] text-[#807568] max-w-[180px] truncate" title={s.lastRunStatus || ''}>
+                          {s.lastRunStatus || 'Not run yet'}
+                        </div>
+                        {s.runCount > 0 && (
+                          <div className="text-[10px] text-[#807568]">Runs: {s.runCount}</div>
+                        )}
+                      </td>
+                      <td className="px-6 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {editable && (
+                            <>
+                              <button
+                                onClick={() => runAction(s.id, s.status === 'active' ? 'pause' : 'resume')}
+                                disabled={actionBusy === `${s.id}:${s.status === 'active' ? 'pause' : 'resume'}`}
+                                title={s.status === 'active' ? 'Pause' : 'Resume'}
+                                className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#B28B53]/5 disabled:opacity-40 transition-colors"
+                              >
+                                {actionBusy === `${s.id}:${s.status === 'active' ? 'pause' : 'resume'}` ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : s.status === 'active' ? (
+                                  <Pause className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => runAction(s.id, 'run-now')}
+                                disabled={actionBusy === `${s.id}:run-now`}
+                                title="Send on next cron tick"
+                                className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-[#795825] hover:bg-[#B28B53]/5 disabled:opacity-40 transition-colors"
+                              >
+                                {actionBusy === `${s.id}:run-now` ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Zap className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => runAction(s.id, 'cancel')}
+                                disabled={actionBusy === `${s.id}:cancel`}
+                                title="Cancel schedule"
+                                className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-red-600 hover:bg-red-50 disabled:opacity-40 transition-colors"
+                              >
+                                {actionBusy === `${s.id}:cancel` ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Ban className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {/* Schedule result alert */}
+      <AlertDialog
+        isOpen={!!result}
+        onClose={() => setResult(null)}
+        title={result?.success ? 'Success' : 'Failed'}
+        message={result?.message || ''}
+        variant={result?.success ? 'success' : 'error'}
+      />
+    </>
+  );
+}
+
 export default function NotificationsPage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'push' | 'email' | 'history' | 'schedule'>('push');
+  const [activeTab, setActiveTab] = useState<'push' | 'email' | 'history'>('push');
   const [isSendingPush, setIsSendingPush] = useState(false);
   const [pushResult, setPushResult] = useState<any>(null);
   const [selectedPushUsers, setSelectedPushUsers] = useState<string[]>([]);
@@ -82,22 +469,13 @@ export default function NotificationsPage() {
   const [historyPage, setHistoryPage] = useState(1);
   const [historySearch, setHistorySearch] = useState('');
   const [historyTypeFilter, setHistoryTypeFilter] = useState('all');
-  const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
-  const [scheduleResult, setScheduleResult] = useState<any>(null);
-  const [selectedScheduleUsers, setSelectedScheduleUsers] = useState<string[]>([]);
-  const [scheduleUserSearch, setScheduleUserSearch] = useState('');
   const [scheduleActionBusy, setScheduleActionBusy] = useState<string | null>(null);
 
   const pushForm = useForm<PushFormData>({ mode: 'onChange', defaultValues: { targetType: 'all' } });
   const emailForm = useForm<EmailFormData>({ mode: 'onChange', defaultValues: { targetType: 'all' } });
-  const scheduleForm = useForm<ScheduleFormData>({
-    mode: 'onChange',
-    defaultValues: { channels: 'push', targetType: 'all', recurrence: 'once' },
-  });
 
   const pushTargetType = pushForm.watch('targetType');
   const emailTargetType = emailForm.watch('targetType');
-  const scheduleTargetType = scheduleForm.watch('targetType');
 
   const { data: users = [], isLoading: usersLoading } = useQuery({
     queryKey: ['users'],
@@ -137,7 +515,7 @@ export default function NotificationsPage() {
       const response = await apiClient.get('/notifications/admin/schedules');
       return response.data;
     },
-    enabled: activeTab === 'schedule',
+    enabled: activeTab === 'push' || activeTab === 'email',
   });
   const schedules: ScheduledNotification[] = schedulesData?.schedules || [];
 
@@ -195,54 +573,23 @@ export default function NotificationsPage() {
     }
   });
 
-  const onScheduleSubmit = scheduleForm.handleSubmit(async (data) => {
-    setIsCreatingSchedule(true);
-    setScheduleResult(null);
-    try {
-      const payload: any = {
-        channels: data.channels,
-        title: data.title,
-        body: data.body,
-        targetType: data.targetType,
-        recurrence: data.recurrence,
-        // datetime-local is browser wall-clock; Date parses locally, toISOString sends the UTC instant
-        nextRunAt: new Date(data.nextRunAt).toISOString(),
-      };
-      if (data.targetType === 'role') payload.targetRole = data.targetRole;
-      else if (data.targetType === 'specific') payload.targetUsers = selectedScheduleUsers;
-
-      const response = await apiClient.post('/notifications/admin/schedules', payload);
-      setScheduleResult(response.data);
-      if (response.data.success) {
-        scheduleForm.reset({ channels: 'push', targetType: 'all', recurrence: 'once' });
-        setSelectedScheduleUsers([]);
-        queryClient.invalidateQueries({ queryKey: ['scheduled-notifications'] });
-      }
-    } catch (error: any) {
-      setScheduleResult({ success: false, message: error.response?.data?.message || 'Failed to create schedule' });
-    } finally {
-      setIsCreatingSchedule(false);
-    }
-  });
-
   const handleScheduleAction = async (
     id: string,
     action: 'pause' | 'resume' | 'cancel' | 'run-now',
   ) => {
     setScheduleActionBusy(`${id}:${action}`);
-    setScheduleResult(null);
     try {
       const response = action === 'run-now'
         ? await apiClient.post(`/notifications/admin/schedules/${id}/run-now`)
         : action === 'cancel'
           ? await apiClient.delete(`/notifications/admin/schedules/${id}`)
           : await apiClient.patch(`/notifications/admin/schedules/${id}`, { action });
-      setScheduleResult(response.data);
       if (response.data.success) {
         queryClient.invalidateQueries({ queryKey: ['scheduled-notifications'] });
       }
+      return response.data;
     } catch (error: any) {
-      setScheduleResult({ success: false, message: error.response?.data?.message || `Failed to ${action} schedule` });
+      return { success: false, message: error.response?.data?.message || `Failed to ${action} schedule` };
     } finally {
       setScheduleActionBusy(null);
     }
@@ -250,7 +597,6 @@ export default function NotificationsPage() {
 
   const pushErrors = pushForm.formState.errors;
   const emailErrors = emailForm.formState.errors;
-  const scheduleErrors = scheduleForm.formState.errors;
 
   const renderUserSelection = (
     selectedUsers: string[],
@@ -385,11 +731,6 @@ export default function NotificationsPage() {
 
   const kpis = activeTab === 'push' ? pushKpis : activeTab === 'email' ? emailKpis : [];
 
-  // Earliest selectable datetime-local value (now, in browser wall-clock)
-  const minDateTimeLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -436,22 +777,10 @@ export default function NotificationsPage() {
           <History className="w-4 h-4" />
           History
         </button>
-        <button
-          onClick={() => setActiveTab('schedule')}
-          className={cn(
-            'px-5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors flex items-center gap-2',
-            activeTab === 'schedule'
-              ? 'border-[#795825] text-[#795825]'
-              : 'border-transparent text-[#5f5e5e] hover:text-[#0b1c30]'
-          )}
-        >
-          <CalendarClock className="w-4 h-4" />
-          Schedule
-        </button>
       </div>
 
       {/* KPI Cards — only show for push/email tabs */}
-      {activeTab !== 'history' && activeTab !== 'schedule' && (
+      {activeTab !== 'history' && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((kpi) => (
           <div key={kpi.title} className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl p-4 h-32 flex flex-col justify-between">
@@ -469,6 +798,7 @@ export default function NotificationsPage() {
 
       {/* Push Notification Form */}
       {activeTab === 'push' && (
+        <>
         <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-[#d2c4b5]/10">
             <h2 className="text-lg font-bold text-[#0b1c30]">Send Push Notification</h2>
@@ -563,10 +893,22 @@ export default function NotificationsPage() {
             </div>
           </form>
         </div>
+        <ScheduleNotificationSection
+          channel="push"
+          schedules={schedules}
+          schedulesLoading={schedulesLoading}
+          onAction={handleScheduleAction}
+          actionBusy={scheduleActionBusy}
+          users={users}
+          usersLoading={usersLoading}
+          renderUserSelection={renderUserSelection}
+        />
+        </>
       )}
 
       {/* Email Form */}
       {activeTab === 'email' && (
+        <>
         <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-[#d2c4b5]/10">
             <h2 className="text-lg font-bold text-[#0b1c30]">Send Email</h2>
@@ -658,6 +1000,17 @@ export default function NotificationsPage() {
             </div>
           </form>
         </div>
+        <ScheduleNotificationSection
+          channel="email"
+          schedules={schedules}
+          schedulesLoading={schedulesLoading}
+          onAction={handleScheduleAction}
+          actionBusy={scheduleActionBusy}
+          users={users}
+          usersLoading={usersLoading}
+          renderUserSelection={renderUserSelection}
+        />
+        </>
       )}
 
       {/* Results */}
@@ -823,315 +1176,6 @@ export default function NotificationsPage() {
         </>
       )}
 
-      {/* Schedule Tab */}
-      {activeTab === 'schedule' && (
-        <>
-          {/* Create Schedule Form */}
-          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#d2c4b5]/10">
-              <h2 className="text-lg font-bold text-[#0b1c30]">Create Scheduled Notification</h2>
-              <p className="text-sm text-[#5f5e5e] mt-1">
-                Automatically send push and/or email notifications at a chosen time — once or recurring.
-                Delivery fires within the scheduled cron window (up to ~15 minutes after the chosen time).
-              </p>
-            </div>
-
-            <form onSubmit={onScheduleSubmit} className="p-6 space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Delivery Channel *</label>
-                <Select
-                  {...scheduleForm.register('channels', { required: 'Channel is required' })}
-                  error={scheduleErrors.channels?.message}
-                  options={[
-                    { value: 'push', label: 'Push only' },
-                    { value: 'email', label: 'Email only' },
-                    { value: 'both', label: 'Push + Email' },
-                  ]}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Title / Subject *</label>
-                <Input
-                  {...scheduleForm.register('title', {
-                    required: 'Title is required',
-                    maxLength: { value: 100, message: 'Title must be less than 100 characters' },
-                  })}
-                  placeholder="Used as the push title and email subject"
-                  error={scheduleErrors.title?.message}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Message *</label>
-                <Textarea
-                  {...scheduleForm.register('body', {
-                    required: 'Message is required',
-                    maxLength: { value: 500, message: 'Message must be less than 500 characters' },
-                  })}
-                  placeholder="Notification message (email body for email delivery)"
-                  rows={4}
-                  error={scheduleErrors.body?.message}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Target Audience *</label>
-                <Select
-                  {...scheduleForm.register('targetType', { required: 'Target audience is required' })}
-                  error={scheduleErrors.targetType?.message}
-                  options={[
-                    { value: 'all', label: 'All Users' },
-                    { value: 'role', label: 'By Role' },
-                    { value: 'specific', label: 'Specific Users' },
-                    { value: 'unverified', label: 'Unverified Users' },
-                  ]}
-                />
-              </div>
-
-              {scheduleTargetType === 'role' && (
-                <div>
-                  <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Select Role</label>
-                  <Select
-                    {...scheduleForm.register('targetRole', {
-                      required: scheduleTargetType === 'role' ? 'Role is required' : false,
-                    })}
-                    error={scheduleErrors.targetRole?.message}
-                    options={[
-                      { value: 'client', label: 'Clients only' },
-                      { value: 'business', label: 'Vendors only' },
-                    ]}
-                  />
-                </div>
-              )}
-
-              {scheduleTargetType === 'specific' && renderUserSelection(
-                selectedScheduleUsers, setSelectedScheduleUsers, users, usersLoading,
-                'No users available', scheduleUserSearch, setScheduleUserSearch
-              )}
-
-              {scheduleTargetType === 'unverified' && (
-                <div className="flex items-start gap-2 p-3 bg-[#fffbeb] border border-[#f59e0b]/20 rounded-lg">
-                  <AlertCircle className="w-4 h-4 text-[#f59e0b] mt-0.5 shrink-0" />
-                  <p className="text-xs text-[#5f5e5e]">
-                    Recipients are resolved when the notification fires — users who verify before then will not receive it.
-                  </p>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-[#0b1c30] mb-2">First Run Time *</label>
-                  <Input
-                    type="datetime-local"
-                    min={minDateTimeLocal}
-                    {...scheduleForm.register('nextRunAt', {
-                      required: 'First run time is required',
-                      validate: (value) =>
-                        new Date(value).getTime() > Date.now() || 'First run time must be in the future',
-                    })}
-                    error={scheduleErrors.nextRunAt?.message}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-[#0b1c30] mb-2">Recurrence *</label>
-                  <Select
-                    {...scheduleForm.register('recurrence', { required: 'Recurrence is required' })}
-                    error={scheduleErrors.recurrence?.message}
-                    options={[
-                      { value: 'once', label: 'Once (one-time)' },
-                      { value: 'daily', label: 'Daily (same time)' },
-                      { value: 'weekly', label: 'Weekly (same day & time)' },
-                      { value: 'monthly', label: 'Monthly (same day & time)' },
-                    ]}
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-[#d2c4b5]/10">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    scheduleForm.reset({ channels: 'push', targetType: 'all', recurrence: 'once' });
-                    setSelectedScheduleUsers([]);
-                    setScheduleResult(null);
-                  }}
-                  disabled={isCreatingSchedule}
-                >
-                  Clear Form
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isCreatingSchedule || (scheduleTargetType === 'specific' && selectedScheduleUsers.length === 0)}
-                >
-                  {isCreatingSchedule ? (
-                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating...</>
-                  ) : (
-                    <><CalendarClock className="w-4 h-4 mr-2" /> Create Schedule
-                  </>)}
-                </Button>
-              </div>
-            </form>
-          </div>
-
-          {/* Schedules List */}
-          <div className="bg-white border border-[#d2c4b5]/10 card-shadow rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#d2c4b5]/10">
-              <h2 className="text-lg font-bold text-[#0b1c30]">Scheduled Notifications</h2>
-              <p className="text-sm text-[#5f5e5e] mt-1">Active, paused and past schedules — delivered runs appear in History</p>
-            </div>
-
-            <div className="overflow-x-auto">
-              {schedulesLoading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#B28B53]" />
-                  <span className="ml-2 text-sm text-[#807568]">Loading schedules...</span>
-                </div>
-              ) : schedules.length === 0 ? (
-                <div className="text-center py-16">
-                  <CalendarClock className="w-10 h-10 text-[#d2c4b5] mx-auto mb-3" />
-                  <p className="text-sm text-[#807568]">No scheduled notifications yet</p>
-                  <p className="text-xs text-[#807568] mt-1">Create one above and it will fire automatically at the scheduled time.</p>
-                </div>
-              ) : (
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-[#d2c4b5]/10">
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Title</th>
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Channels</th>
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Audience</th>
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Recurrence</th>
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Next Run</th>
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Status</th>
-                      <th className="text-left text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Last Result</th>
-                      <th className="text-right text-[10px] font-bold text-[#807568] uppercase tracking-wider px-6 py-3">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#d2c4b5]/10">
-                    {schedules.map((s) => {
-                      const audience = s.targetType === 'all' ? 'All Users'
-                        : s.targetType === 'role' ? (s.targetRole === 'business' ? 'Vendors' : 'Clients')
-                        : s.targetType === 'specific' ? `${s.targetUsers?.length || 0} user(s)`
-                        : 'Unverified Users';
-                      const editable = s.status === 'active' || s.status === 'paused';
-                      return (
-                        <tr key={s.id} className="hover:bg-[#B28B53]/5 transition-colors">
-                          <td className="px-6 py-3">
-                            <div className="text-xs font-medium text-[#0b1c30] max-w-xs truncate" title={s.title}>{s.title}</div>
-                            <div className="text-[10px] text-[#807568]">by {s.createdByName || 'Admin'}</div>
-                          </td>
-                          <td className="px-6 py-3">
-                            <span className={cn(
-                              'inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full',
-                              s.channels === 'both' ? 'bg-purple-50 text-purple-700'
-                                : s.channels === 'email' ? 'bg-green-50 text-green-700'
-                                : 'bg-blue-50 text-blue-700'
-                            )}>
-                              {s.channels === 'email' ? <Mail className="w-3 h-3" /> : <Bell className="w-3 h-3" />}
-                              {s.channels === 'both' ? 'Push + Email' : s.channels}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3 text-xs text-[#0b1c30]">{audience}</td>
-                          <td className="px-6 py-3 text-xs text-[#0b1c30] capitalize">{s.recurrence}</td>
-                          <td className="px-6 py-3">
-                            {s.status === 'active' || s.status === 'paused' ? (
-                              <>
-                                <div className="text-xs font-medium text-[#0b1c30]">
-                                  {new Date(s.nextRunAt).toLocaleDateString()}
-                                </div>
-                                <div className="text-[10px] text-[#807568]">
-                                  {new Date(s.nextRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                </div>
-                              </>
-                            ) : (
-                              <span className="text-xs text-[#807568]">—</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-3">
-                            <span className={cn(
-                              'inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full',
-                              s.status === 'active' ? 'bg-[#B28B53]/10 text-[#795825]'
-                                : s.status === 'paused' ? 'bg-amber-50 text-amber-700'
-                                : s.status === 'completed' ? 'bg-blue-50 text-blue-700'
-                                : 'bg-red-50 text-red-700'
-                            )}>
-                              {s.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3">
-                            <div className="text-[10px] text-[#807568] max-w-[180px] truncate" title={s.lastRunStatus || ''}>
-                              {s.lastRunStatus || 'Not run yet'}
-                            </div>
-                            {s.runCount > 0 && (
-                              <div className="text-[10px] text-[#807568]">Runs: {s.runCount}</div>
-                            )}
-                          </td>
-                          <td className="px-6 py-3">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {editable && (
-                                <>
-                                  <button
-                                    onClick={() => handleScheduleAction(s.id, s.status === 'active' ? 'pause' : 'resume')}
-                                    disabled={scheduleActionBusy === `${s.id}:${s.status === 'active' ? 'pause' : 'resume'}`}
-                                    title={s.status === 'active' ? 'Pause' : 'Resume'}
-                                    className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-[#5f5e5e] hover:bg-[#B28B53]/5 disabled:opacity-40 transition-colors"
-                                  >
-                                    {scheduleActionBusy === `${s.id}:${s.status === 'active' ? 'pause' : 'resume'}` ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : s.status === 'active' ? (
-                                      <Pause className="w-3.5 h-3.5" />
-                                    ) : (
-                                      <Play className="w-3.5 h-3.5" />
-                                    )}
-                                  </button>
-                                  <button
-                                    onClick={() => handleScheduleAction(s.id, 'run-now')}
-                                    disabled={scheduleActionBusy === `${s.id}:run-now`}
-                                    title="Send on next cron tick"
-                                    className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-[#795825] hover:bg-[#B28B53]/5 disabled:opacity-40 transition-colors"
-                                  >
-                                    {scheduleActionBusy === `${s.id}:run-now` ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <Zap className="w-3.5 h-3.5" />
-                                    )}
-                                  </button>
-                                  <button
-                                    onClick={() => handleScheduleAction(s.id, 'cancel')}
-                                    disabled={scheduleActionBusy === `${s.id}:cancel`}
-                                    title="Cancel schedule"
-                                    className="p-1.5 rounded-lg border border-[#d2c4b5]/30 text-red-600 hover:bg-red-50 disabled:opacity-40 transition-colors"
-                                  >
-                                    {scheduleActionBusy === `${s.id}:cancel` ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <Ban className="w-3.5 h-3.5" />
-                                    )}
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-
-          {/* Schedule result alert */}
-          <AlertDialog
-            isOpen={!!scheduleResult}
-            onClose={() => setScheduleResult(null)}
-            title={scheduleResult?.success ? 'Success' : 'Failed'}
-            message={scheduleResult?.message || ''}
-            variant={scheduleResult?.success ? 'success' : 'error'}
-          />
-        </>
-      )}
     </div>
   );
 }
