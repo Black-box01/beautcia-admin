@@ -8,7 +8,7 @@ import {
   Star, CreditCard, MessageSquare, Bell, Settings,
   LogOut, Menu, X, UserCog, XCircle, AlertTriangle, ChevronLeft, ChevronRight, MapPin,
   TrendingUp, Gavel, Download, ChevronDown, Home, DollarSign, BookOpen, HelpCircle,
-  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp, Eye, FileText
+  MessageSquareQuote, Image, Globe, Monitor, Laptop, Smartphone, ChevronUp, Eye, FileText, Twitter
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store';
@@ -29,6 +29,7 @@ const primaryNavigation = [
   { name: 'Disputes', href: '/dashboard/disputes', icon: Gavel },
   { name: 'Analytics', href: '/dashboard/analytics', icon: TrendingUp },
   { name: 'Visitor Analytics', href: '/dashboard/visitor-analytics', icon: Eye },
+  { name: 'Social Analytics', href: '/dashboard/social-analytics', icon: Twitter },
 ];
 
 // Secondary navigation items (existing pages kept accessible)
