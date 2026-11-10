@@ -158,32 +158,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [isMarketer]);
 
+  // Redirect to login if no auth after hydration - must run before rendering
   useEffect(() => {
-    if (!_hasHydrated || user || !token) {
-      if (!_hasHydrated) return;
-      if (!token) {
-        router.push('/login');
-      }
-      return;
-    }
-
-    apiClient
-      .get('/users/profile')
-      .then((res) => {
-        const userData = res.data;
-        const role = userData.role?.toLowerCase() || '';
-        if (role === 'admin' || role === 'super_admin' || role === 'marketer') {
-          setAuth(userData, token);
-        } else {
+    if (!_hasHydrated) return;
+    if (!user && token) {
+      // Try to restore session from token
+      apiClient
+        .get('/users/profile')
+        .then((res) => {
+          const userData = res.data;
+          const role = userData.role?.toLowerCase() || '';
+          if (role === 'admin' || role === 'super_admin' || role === 'marketer') {
+            setAuth(userData, token);
+          } else {
+            logout();
+            router.push('/login');
+          }
+        })
+        .catch((error) => {
+          console.error('Session restoration failed:', error);
           logout();
           router.push('/login');
-        }
-      })
-      .catch((error) => {
-        console.error('Session restoration failed:', error);
-        logout();
-        router.push('/login');
-      });
+        });
+    } else if (!token) {
+      router.push('/login');
+    }
   }, [_hasHydrated, user, token, router, logout, setAuth]);
 
   const handleLogout = () => {
@@ -207,12 +206,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
   const currentBreadcrumb = breadcrumbParts.length > 0 ? breadcrumbParts : [{ label: 'Dashboard' }];
 
-  if (!_hasHydrated || !isAuthorized) {
+  if (!_hasHydrated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f8f9ff]">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#B28B53] mx-auto"></div>
           <p className="mt-4 text-[#5f5e5e]">Verifying access...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Redirect to login if not authorized
+  if (!isAuthorized) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f8f9ff]">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#B28B53] mx-auto"></div>
+          <p className="mt-4 text-[#5f5e5e]">Redirecting to login...</p>
         </div>
       </div>
     );

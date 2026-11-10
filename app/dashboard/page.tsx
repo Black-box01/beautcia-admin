@@ -19,14 +19,18 @@ import {
 export default function DashboardPage() {
   const { user } = useAuthStore();
   const router = useRouter();
-  const isMarketer = user?.role?.toLowerCase() === 'marketer';
 
+  // Global date filter from navbar - called first for consistent hook order
+  const { dateFrom, dateTo } = useDashboardStore();
+
+  // Route marketers to content management - useEffect ensures all hooks called consistently
   useEffect(() => {
-    if (isMarketer) {
+    if (user?.role?.toLowerCase() === 'marketer') {
       router.replace('/dashboard/sites/main-website/content');
     }
-  }, [isMarketer, router]);
+  }, [router, user]);
 
+  // Fetch dashboard data - all useQuery calls for consistent hook order
   const { data: users, isLoading: usersLoading } = useQuery({
     queryKey: ['users'],
     queryFn: async () => {
@@ -37,7 +41,6 @@ export default function DashboardPage() {
         return [];
       }
     },
-    enabled: !isMarketer,
   });
 
   const { data: businesses, isLoading: businessesLoading } = useQuery({
@@ -50,7 +53,6 @@ export default function DashboardPage() {
         return [];
       }
     },
-    enabled: !isMarketer,
   });
 
   const { data: bookings, isLoading: bookingsLoading } = useQuery({
@@ -63,7 +65,6 @@ export default function DashboardPage() {
         return [];
       }
     },
-    enabled: !isMarketer,
   });
 
   // Fetch comprehensive dashboard stats from analytics endpoint
@@ -77,46 +78,10 @@ export default function DashboardPage() {
         return null;
       }
     },
-    enabled: !isMarketer,
   });
 
-  // Global date filter from navbar
-  const { dateFrom, dateTo } = useDashboardStore();
-
-  if (isMarketer) return null;
-
-  // Show skeleton on first load when all queries are still pending
+  // Loading state check for initial skeleton
   const isInitialLoad = (usersLoading || businessesLoading || bookingsLoading || statsLoading) && !dashboardStatsResponse;
-  if (isInitialLoad) {
-    return (
-      <div className="space-y-6 max-w-[1600px] mx-auto w-full">
-        <div className="flex items-center justify-between">
-          <div className="h-7 w-52 bg-gray-200 rounded animate-pulse" />
-          <div className="h-9 w-28 bg-gray-200 rounded-lg animate-pulse" />
-        </div>
-        {/* KPI skeleton cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="bg-white p-5 rounded-xl border border-[#d2c4b5]/30 animate-pulse">
-              <div className="h-3 w-24 bg-gray-200 rounded mb-3" />
-              <div className="h-8 w-16 bg-gray-200 rounded" />
-            </div>
-          ))}
-        </div>
-        {/* Chart skeleton */}
-        <div className="grid grid-cols-12 gap-6">
-          <div className="col-span-12 xl:col-span-6 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 animate-pulse">
-            <div className="h-4 w-32 bg-gray-200 rounded mb-6" />
-            <div className="h-64 bg-gray-100 rounded-lg" />
-          </div>
-          <div className="col-span-12 xl:col-span-6 bg-white p-6 rounded-xl border border-[#d2c4b5]/30 animate-pulse">
-            <div className="h-4 w-36 bg-gray-200 rounded mb-6" />
-            <div className="h-64 bg-gray-100 rounded-lg" />
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // Derive data from API response with fallbacks
   const stats = dashboardStatsResponse;
