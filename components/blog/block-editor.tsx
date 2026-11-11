@@ -10,7 +10,7 @@ import { MediaLibrary } from '@/components/blog/media-library';
 import { SEOPanel } from '@/components/blog/seo-panel';
 import { DesignPanel } from '@/components/blog/design-panel';
 import { Button, Input, Textarea, Select } from '@/components/ui';
-import { Plus, Save, Eye, ArrowLeft, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X } from 'lucide-react';
+import { Plus, Save, Eye, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X } from 'lucide-react';
 
 interface SEOScore {
   overall: number;
@@ -180,45 +180,34 @@ export function BlockEditor({
 
   return (
     <div className="flex flex-col h-full max-w-[1400px] mx-auto w-full">
-      {/* Header */}
-      <div className="flex items-center gap-4 px-6 py-4 bg-white border-b border-gray-100">
-        <button onClick={onCancel} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition-colors">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="flex-1">
-          <h1 className="text-xl font-bold text-gray-900" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
-            {mode === 'create' ? 'New Blog Post' : 'Edit Blog Post'}
-          </h1>
-          <p className="text-sm text-gray-500">WordPress-style block editor</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            onClick={analyzeSEO}
-            disabled={isPending || analyzing}
-            className="text-[#B28B53] border-[#B28B53]/30 hover:bg-[#B28B53]/5"
-          >
-            <BarChart3 className="w-4 h-4 mr-2" />
-            {analyzing ? 'Analyzing...' : 'Analyze SEO'}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => handleSave(false)}
-            disabled={isPending}
-            className="text-gray-700 border-[#d2c4b5]/50"
-          >
-            <Save className="w-4 h-4 mr-2" />
-            {isPending ? 'Saving...' : 'Save Draft'}
-          </Button>
-          <Button
-            onClick={() => handleSave(true)}
-            disabled={isPending}
-            className="bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white shadow-lg shadow-[#B28B53]/20"
-          >
-            <Eye className="w-4 h-4 mr-2" />
-            {isPending ? 'Publishing...' : 'Publish'}
-          </Button>
-        </div>
+      {/* Toolbar */}
+      <div className="flex items-center justify-end gap-3 px-6 py-4 bg-white border-b border-gray-100">
+        <Button
+          variant="outline"
+          onClick={analyzeSEO}
+          disabled={isPending || analyzing}
+          className="text-[#B28B53] border-[#B28B53]/30 hover:bg-[#B28B53]/5"
+        >
+          <BarChart3 className="w-4 h-4 mr-2" />
+          {analyzing ? 'Analyzing...' : 'Analyze SEO'}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => handleSave(false)}
+          disabled={isPending}
+          className="text-gray-700 border-[#d2c4b5]/50"
+        >
+          <Save className="w-4 h-4 mr-2" />
+          {isPending ? 'Saving...' : 'Save Draft'}
+        </Button>
+        <Button
+          onClick={() => handleSave(true)}
+          disabled={isPending}
+          className="bg-gradient-to-r from-[#B28B53] to-[#9A7540] text-white shadow-lg shadow-[#B28B53]/20"
+        >
+          <Eye className="w-4 h-4 mr-2" />
+          {isPending ? 'Publishing...' : 'Publish'}
+        </Button>
       </div>
 
       {/* SEO Score Alert */}
