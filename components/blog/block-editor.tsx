@@ -7,7 +7,16 @@ import { BlockSettings } from '@/components/blog/block-settings';
 import { MediaLibrary } from '@/components/blog/media-library';
 import { SEOPanel } from '@/components/blog/seo-panel';
 import { Button, Input, Textarea, Select } from '@/components/ui';
-import { Plus, Save, Eye, ArrowLeft, Image, Maximize, Palette } from 'lucide-react';
+import { Plus, Save, Eye, ArrowLeft, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X } from 'lucide-react';
+
+interface SEOScore {
+  overall: number;
+  seo: { score: number; passed: boolean; recommendations: string[]; details?: any };
+  aeo: { score: number; passed: boolean; recommendations: string[]; details?: any };
+  geo: { score: number; passed: boolean; recommendations: string[]; details?: any };
+  gsc: { score: number; passed: boolean; recommendations: string[]; details?: any };
+  recommendations: string[];
+}
 
 interface BlockEditorProps {
   initialBlocks?: BlogBlock[];
@@ -47,11 +56,14 @@ export function BlockEditor({
   const [showInserter, setShowInserter] = React.useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = React.useState(false);
   const [showSettings, setShowSettings] = React.useState(false);
+  const [showSEOScore, setShowSEOScore] = React.useState(false);
   const [uploadingImage, setUploadingImage] = React.useState(false);
+  const [seoScore, setSeoScore] = React.useState<SEOScore | null>(null);
+  const [analyzing, setAnalyzing] = React.useState(false);
 
   const selectedBlock = blocks[selectedBlockIndex ?? -1];
 
-  const addBlock = (type: BlockType, order: number) => {
+  const addBlock = (type: (typeof BLOCK_TYPES)[number]['type'], order: number) => {
     const newBlock = createBlock(type, order);
     setBlocks((prev) => [...prev, newBlock]);
     setSelectedBlockIndex(prev => prev.length);
@@ -107,7 +119,41 @@ export function BlockEditor({
     setShowMediaLibrary(false);
   };
 
+  const analyzeSEO = async () => {
+    const blocksWithOrder = blocks.map((b, i) => ({ ...b, order: i }));
+    setAnalyzing(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3006'}/blog/analyze`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('adminToken')}`,
+        },
+        body: JSON.stringify({
+          blocks: blocksWithOrder,
+          seoMeta,
+          author,
+        }),
+      });
+      const data = await res.json();
+      if (data.data) {
+        setSeoScore(data.data);
+        setShowSEOScore(true);
+      }
+    } catch (err) {
+      console.error('SEO analysis failed:', err);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
   const handleSave = (publish = false) => {
+    if (publish && seoScore && seoScore.overall < 60) {
+      if (!window.confirm(`Your SEO score is ${seoScore.overall}/100. Publishing with a low score may hurt rankings. Publish anyway?`)) {
+        setShowSEOScore(true);
+        return;
+      }
+    }
     const blocksWithOrder = blocks.map((b, i) => ({ ...b, order: i }));
     onSave({
       title,
@@ -121,6 +167,8 @@ export function BlockEditor({
   };
 
   const plainText = blocks.reduce((acc, b) => acc + (b.content.text || ''), '');
+  const scoreColor = (score: number) => (score >= 80 ? 'text-emerald-600' : score >= 60 ? 'text-amber-600' : 'text-red-600');
+  const scoreBg = (score: number) => (score >= 80 ? 'bg-emerald-50' : score >= 60 ? 'bg-amber-50' : 'bg-red-50');
 
   return (
     <div className="flex flex-col h-full max-w-[1400px] mx-auto w-full">
@@ -136,6 +184,15 @@ export function BlockEditor({
           <p className="text-sm text-gray-500">WordPress-style block editor</p>
         </div>
         <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            onClick={analyzeSEO}
+            disabled={isPending || analyzing}
+            className="text-[#B28B53] border-[#B28B53]/30 hover:bg-[#B28B53]/5"
+          >
+            <BarChart3 className="w-4 h-4 mr-2" />
+            {analyzing ? 'Analyzing...' : 'Analyze SEO'}
+          </Button>
           <Button
             variant="outline"
             onClick={() => handleSave(false)}
@@ -155,6 +212,27 @@ export function BlockEditor({
           </Button>
         </div>
       </div>
+
+      {/* SEO Score Alert */}
+      {seoScore && (
+        <div className="px-6 py-3 bg-gradient-to-r from-[#B28B53]/10 to-[#9A7540]/10 border border-[#B28B53]/20 flex items-center gap-3">
+          <div className={`w-8 h-8 rounded-full flex items-center justify-center ${scoreBg(seoScore.overall)}`}>
+            <span className={`text-xs font-bold ${scoreColor(seoScore.overall)}`}>{seoScore.overall}</span>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-900">SEO Score: {seoScore.overall}/100</p>
+            <p className="text-xs text-gray-500">
+              SEO {seoScore.seo.score} • AEO {seoScore.aeo.score} • GEO {seoScore.geo.score} • GSC {seoScore.gsc.score}
+            </p>
+          </div>
+          <button
+            onClick={() => setShowSEOScore(true)}
+            className="text-xs text-[#B28B53] underline hover:text-[#B28B53]"
+          >
+            View Details
+          </button>
+        </div>
+      )}
 
       {/* Main Editor */}
       <div className="flex-1 overflow-hidden flex">
@@ -265,6 +343,62 @@ export function BlockEditor({
 
             {/* SEO Panel */}
             <SEOPanel seoMeta={seoMeta} onUpdate={setSeoMeta} />
+
+            {/* SEO Score Details */}
+            {showSEOScore && seoScore && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">SEO Score Details</h3>
+                  <button
+                    onClick={() => setShowSEOScore(false)}
+                    className="text-xs text-gray-400 hover:text-[#B28B53] underline"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
+                    <p className="text-xs text-gray-500 uppercase">SEO</p>
+                    <p className={`text-xl font-bold ${scoreColor(seoScore.seo.score)}`}>{seoScore.seo.score}/100</p>
+                    {seoScore.seo.passed && (
+                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                    )}
+                  </div>
+                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
+                    <p className="text-xs text-gray-500 uppercase">AEO</p>
+                    <p className={`text-xl font-bold ${scoreColor(seoScore.aeo.score)}`}>{seoScore.aeo.score}/100</p>
+                    {seoScore.aeo.passed && (
+                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                    )}
+                  </div>
+                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
+                    <p className="text-xs text-gray-500 uppercase">GEO</p>
+                    <p className={`text-xl font-bold ${scoreColor(seoScore.geo.score)}`}>{seoScore.geo.score}/100</p>
+                    {seoScore.geo.passed && (
+                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                    )}
+                  </div>
+                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
+                    <p className="text-xs text-gray-500 uppercase">GSC</p>
+                    <p className={`text-xl font-bold ${scoreColor(seoScore.gsc.score)}`}>{seoScore.gsc.score}/100</p>
+                    {seoScore.gsc.passed && (
+                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                    )}
+                  </div>
+                </div>
+                <div className="p-4 rounded-lg border border-gray-100 bg-white">
+                  <h4 className="text-xs font-bold text-gray-500 uppercase mb-3">Recommendations</h4>
+                  <ul className="space-y-2 text-sm">
+                    {seoScore.recommendations.map((rec, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <AlertTriangle className="w-3 h-3 text-amber-500 mt-0.5 shrink-0" />
+                        <p className="text-gray-700">{rec}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Bottom actions bar */}
