@@ -9,6 +9,7 @@ import { BlockSettings } from '@/components/blog/block-settings';
 import { MediaLibrary } from '@/components/blog/media-library';
 import { SEOPanel } from '@/components/blog/seo-panel';
 import { DesignPanel } from '@/components/blog/design-panel';
+import { BlogPreview } from '@/components/blog/blog-preview';
 import { Button, Input, Textarea, Select } from '@/components/ui';
 import { Plus, Save, Eye, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X } from 'lucide-react';
 
@@ -67,6 +68,7 @@ export function BlockEditor({
   const [uploadingImage, setUploadingImage] = React.useState(false);
   const [seoScore, setSeoScore] = React.useState<SEOScore | null>(null);
   const [analyzing, setAnalyzing] = React.useState(false);
+  const [showPreview, setShowPreview] = React.useState(false);
 
   const selectedBlock = blocks[selectedBlockIndex ?? -1];
 
@@ -182,6 +184,14 @@ export function BlockEditor({
     <div className="flex flex-col h-full max-w-[1400px] mx-auto w-full">
       {/* Toolbar */}
       <div className="flex items-center justify-end gap-3 px-6 py-4 bg-white border-b border-gray-100">
+        <Button
+          variant="outline"
+          onClick={() => setShowPreview(true)}
+          className="text-gray-700 border-[#d2c4b5]/50"
+        >
+          <Eye className="w-4 h-4 mr-2" />
+          Preview
+        </Button>
         <Button
           variant="outline"
           onClick={analyzeSEO}
@@ -455,6 +465,19 @@ export function BlockEditor({
             </div>
           </div>
         </div>
+      )}
+
+      {showPreview && (
+        <BlogPreview
+          onClose={() => setShowPreview(false)}
+          title={title}
+          summary={summary}
+          author={author}
+          image={featuredImage}
+          blocks={blocks}
+          seoMeta={seoMeta}
+          design={design}
+        />
       )}
 
       {showInserter && <BlockInserter isOpen onClose={() => setShowInserter(false)} onAddBlock={addBlock} />}
