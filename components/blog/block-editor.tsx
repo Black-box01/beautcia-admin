@@ -339,63 +339,7 @@ export function BlockEditor({
             )}
 
             {/* SEO Panel */}
-            <SEOPanel seoMeta={seoMeta} onUpdate={setSeoMeta} />
-
-            {/* SEO Score Details */}
-            {showSEOScore && seoScore && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">SEO Score Details</h3>
-                  <button
-                    onClick={() => setShowSEOScore(false)}
-                    className="text-xs text-gray-400 hover:text-[#B28B53] underline"
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
-                    <p className="text-xs text-gray-500 uppercase">SEO</p>
-                    <p className={`text-xl font-bold ${scoreColor(seoScore.seo.score)}`}>{seoScore.seo.score}/100</p>
-                    {seoScore.seo.passed && (
-                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
-                    )}
-                  </div>
-                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
-                    <p className="text-xs text-gray-500 uppercase">AEO</p>
-                    <p className={`text-xl font-bold ${scoreColor(seoScore.aeo.score)}`}>{seoScore.aeo.score}/100</p>
-                    {seoScore.aeo.passed && (
-                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
-                    )}
-                  </div>
-                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
-                    <p className="text-xs text-gray-500 uppercase">GEO</p>
-                    <p className={`text-xl font-bold ${scoreColor(seoScore.geo.score)}`}>{seoScore.geo.score}/100</p>
-                    {seoScore.geo.passed && (
-                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
-                    )}
-                  </div>
-                  <div className="p-3 rounded-lg border border-gray-100 bg-white">
-                    <p className="text-xs text-gray-500 uppercase">GSC</p>
-                    <p className={`text-xl font-bold ${scoreColor(seoScore.gsc.score)}`}>{seoScore.gsc.score}/100</p>
-                    {seoScore.gsc.passed && (
-                      <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
-                    )}
-                  </div>
-                </div>
-                <div className="p-4 rounded-lg border border-gray-100 bg-white">
-                  <h4 className="text-xs font-bold text-gray-500 uppercase mb-3">Recommendations</h4>
-                  <ul className="space-y-2 text-sm">
-                    {seoScore.recommendations.map((rec, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <AlertTriangle className="w-3 h-3 text-amber-500 mt-0.5 shrink-0" />
-                        <p className="text-gray-700">{rec}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
+            <SEOPanel seoMeta={seoMeta} onUpdate={(updates) => setSeoMeta((prev) => ({ ...prev, ...updates }))} />
           </div>
 
           {/* Bottom actions bar */}
@@ -426,11 +370,85 @@ export function BlockEditor({
 
           {showDesign && (
             <div className="p-6 border-t border-gray-100 bg-white">
-              <DesignPanel design={design} onUpdate={setDesign} />
+              <DesignPanel design={design} onUpdate={(updates) => setDesign((prev) => ({ ...prev, ...updates }))} />
             </div>
           )}
         </div>
       </div>
+
+      {/* SEO Score Details Modal */}
+      {showSEOScore && seoScore && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setShowSEOScore(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 sticky top-0 bg-white rounded-t-2xl">
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${scoreBg(seoScore.overall)}`}>
+                  <span className={`text-sm font-bold ${scoreColor(seoScore.overall)}`}>{seoScore.overall}</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>SEO Score Details</h3>
+                  <p className="text-xs text-gray-500">Overall {seoScore.overall}/100</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowSEOScore(false)}
+                className="p-2 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-4 rounded-xl border border-gray-100 bg-white">
+                  <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">SEO</p>
+                  <p className={`text-2xl font-bold ${scoreColor(seoScore.seo.score)}`}>{seoScore.seo.score}/100</p>
+                  {seoScore.seo.passed && (
+                    <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                  )}
+                </div>
+                <div className="p-4 rounded-xl border border-gray-100 bg-white">
+                  <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">AEO</p>
+                  <p className={`text-2xl font-bold ${scoreColor(seoScore.aeo.score)}`}>{seoScore.aeo.score}/100</p>
+                  {seoScore.aeo.passed && (
+                    <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                  )}
+                </div>
+                <div className="p-4 rounded-xl border border-gray-100 bg-white">
+                  <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">GEO</p>
+                  <p className={`text-2xl font-bold ${scoreColor(seoScore.geo.score)}`}>{seoScore.geo.score}/100</p>
+                  {seoScore.geo.passed && (
+                    <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                  )}
+                </div>
+                <div className="p-4 rounded-xl border border-gray-100 bg-white">
+                  <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">GSC</p>
+                  <p className={`text-2xl font-bold ${scoreColor(seoScore.gsc.score)}`}>{seoScore.gsc.score}/100</p>
+                  {seoScore.gsc.passed && (
+                    <p className="text-xs text-emerald-600 mt-1"><CheckCircle className="w-3 h-3 mr-1 inline" /> Passed</p>
+                  )}
+                </div>
+              </div>
+              <div className="p-4 rounded-xl border border-gray-100 bg-gray-50">
+                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Recommendations</h4>
+                <ul className="space-y-2 text-sm">
+                  {seoScore.recommendations.map((rec, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <AlertTriangle className="w-3 h-3 text-amber-500 mt-0.5 shrink-0" />
+                      <p className="text-gray-700">{rec}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showInserter && <BlockInserter isOpen onClose={() => setShowInserter(false)} onAddBlock={addBlock} />}
       {showMediaLibrary && <MediaLibrary isOpen onClose={() => setShowMediaLibrary(false)} onSelect={handleSelectMedia} />}
