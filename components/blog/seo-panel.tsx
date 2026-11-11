@@ -1,0 +1,106 @@
+'use client';
+
+import { Input, Select, Button } from '@/components/ui';
+import { Save, Eye, Tag } from 'lucide-react';
+
+interface SEOPanelProps {
+  seoMeta: any;
+  onUpdate: (updates: Partial<any>) => void;
+}
+
+export function SEOPanel({ seoMeta, onUpdate }: SEOPanelProps) {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-2 px-4 py-3 bg-gray-50 border-b border-gray-100">
+        <Tag className="w-5 h-5 text-[#B28B53]" />
+        <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">SEO Settings</h2>
+      </div>
+      <div className="p-6 space-y-5">
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Meta Tags</h3>
+          <Input
+            label="Meta Title"
+            value={seoMeta.metaTitle || ''}
+            onChange={(e) => onUpdate({ metaTitle: e.target.value })}
+            placeholder="e.g. How to Choose the Right Skincare Routine"
+            maxLength={60}
+          />
+          <p className="text-xs text-gray-400">Ideal: 30-60 characters</p>
+          <Input
+            label="Meta Description"
+            value={seoMeta.metaDescription || ''}
+            onChange={(e) => onUpdate({ metaDescription: e.target.value })}
+            placeholder="Brief description for search results"
+            maxLength={160}
+            className="min-h-[80px]"
+          />
+          <p className="text-xs text-gray-400">Ideal: 120-160 characters</p>
+        </div>
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Open Graph (Social)</h3>
+          <Input
+            label="OG Title"
+            value={seoMeta.ogTitle || ''}
+            onChange={(e) => onUpdate({ ogTitle: e.target.value })}
+            placeholder="Title for Facebook/LinkedIn shares"
+          />
+          <Input
+            label="OG Description"
+            value={seoMeta.ogDescription || ''}
+            onChange={(e) => onUpdate({ ogDescription: e.target.value })}
+            placeholder="Description for social shares"
+            className="min-h-[60px]"
+          />
+          <Input
+            label="OG Image URL"
+            value={seoMeta.ogImage || ''}
+            onChange={(e) => onUpdate({ ogImage: e.target.value })}
+            placeholder="https://example.com/og-image.jpg"
+          />
+        </div>
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Advanced</h3>
+          <Input
+            label="Canonical URL"
+            value={seoMeta.canonicalUrl || ''}
+            onChange={(e) => onUpdate({ canonicalUrl: e.target.value })}
+            placeholder="https://example.com/blog/slug"
+          />
+          <Select
+            label="Schema Type"
+            options={['BlogPosting', 'Article', 'HowTo', 'FAQPage'].map((v) => ({ value: v, label: v }))}
+            value={seoMeta.schemaType || 'BlogPosting'}
+            onChange={(e) => onUpdate({ schemaType: e.target.value })}
+          />
+          <div className="flex items-center gap-3">
+            <input
+              id="noindex"
+              type="checkbox"
+              checked={seoMeta.noIndex === true}
+              onChange={(e) => onUpdate({ noIndex: e.target.checked })}
+              className="w-4 h-4 rounded border-gray-300 text-[#B28B53] focus:ring-[#B28B53]"
+            />
+            <label htmlFor="noindex" className="text-sm text-gray-600">No Index (hide from search engines)</label>
+          </div>
+        </div>
+        <div className="p-4 rounded-lg border border-gray-100 bg-gray-50">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold text-gray-500 uppercase">Preview</span>
+            <span className="text-xs text-gray-400">Google Search</span>
+          </div>
+          <div className="bg-white p-4 rounded border border-gray-100 max-w-md">
+            <a href="#" className="text-[#B28B53] text-sm font-medium hover:underline truncate block mb-1">
+              {seoMeta.canonicalUrl || 'example.com/blog/post-slug'}
+            </a>
+            <h3 className="text-lg font-bold text-gray-900 mb-1 truncate" style={{ WebkitLineClamp: 1, display: '-webkit-box', overflow: 'hidden' }}>
+              {seoMeta.metaTitle || 'Blog Post Title'}
+            </h3>
+            <p className="text-sm text-gray-600 mb-2 line-clamp-2" style={{ display: '-webkit-box', WebkitLineClamp: 2, overflow: 'hidden' }}>
+              {seoMeta.metaDescription || 'Meta description preview...'}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
