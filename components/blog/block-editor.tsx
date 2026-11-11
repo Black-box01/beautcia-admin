@@ -350,7 +350,14 @@ export function BlockEditor({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <button
-                onClick={() => setShowSettings(selectedBlock ? !showSettings : false)}
+                onClick={() => {
+                  if (selectedBlock) {
+                    setShowSettings(!showSettings);
+                  } else if (blocks.length > 0) {
+                    setSelectedBlockIndex(0);
+                    setShowSettings(true);
+                  }
+                }}
                 className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                   showSettings ? 'bg-[#B28B53] text-white' : 'bg-white text-gray-600 border border-gray-200'
                 }`}

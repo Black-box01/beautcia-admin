@@ -85,8 +85,6 @@ export function BlockCanvas({
   onSelect,
   selectedIndex,
 }: BlockCanvasProps) {
-  const BlockEditor = BLOCK_EDITORS[blocks[selectedIndex ?? -1]?.type as BlockType] || ParagraphBlock;
-
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
@@ -123,26 +121,30 @@ export function BlockCanvas({
 
       {/* Blocks */}
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        {blocks.map((block, index) => (
-          <div
-            key={block.id}
-            className={`relative group rounded-xl border p-4 ${
-              selectedIndex === index
-                ? 'border-[#B28B53] bg-[#B28B53]/5 shadow-sm'
-                : 'border-gray-100 bg-white hover:border-gray-200 transition-colors'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-                {block.type.charAt(0).toUpperCase() + block.type.slice(1)}
-              </span>
-              <span className="text-xs text-gray-300 bg-gray-100 px-2 py-0.5 rounded">
-                #{index + 1}
-              </span>
+        {blocks.map((block, index) => {
+          const BlockEditor = BLOCK_EDITORS[block.type as BlockType] || ParagraphBlock;
+          return (
+            <div
+              key={block.id}
+              onClick={() => onSelect(index)}
+              className={`relative group rounded-xl border p-4 cursor-pointer ${
+                selectedIndex === index
+                  ? 'border-[#B28B53] bg-[#B28B53]/5 shadow-sm'
+                  : 'border-gray-100 bg-white hover:border-gray-200 transition-colors'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  {block.type.charAt(0).toUpperCase() + block.type.slice(1)}
+                </span>
+                <span className="text-xs text-gray-300 bg-gray-100 px-2 py-0.5 rounded">
+                  #{index + 1}
+                </span>
+              </div>
+              <BlockEditor block={block} onUpdate={(updated: BlogBlock) => onUpdate(index, updated)} />
             </div>
-            <BlockEditor block={block} onUpdate={(updated: BlogBlock) => onUpdate(index, updated)} />
-          </div>
-        ))}
+          );
+        })}
         {blocks.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 text-gray-400">
             <p>No blocks yet. Click "+" to add content.</p>
