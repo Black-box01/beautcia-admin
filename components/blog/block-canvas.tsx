@@ -48,7 +48,7 @@ import {
 import {
   EmbedBlock,
 } from '@/components/blog/blocks/embed-block';
-import { Trash2, Move, ChevronUp, ChevronDown } from 'lucide-react';
+import { Trash2, ChevronUp, ChevronDown, GripVertical } from 'lucide-react';
 
 interface BlockCanvasProps {
   blocks: BlogBlock[];
@@ -85,6 +85,9 @@ export function BlockCanvas({
   onSelect,
   selectedIndex,
 }: BlockCanvasProps) {
+  const [dragIndex, setDragIndex] = React.useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = React.useState<number | null>(null);
+
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
@@ -114,7 +117,6 @@ export function BlockCanvas({
             >
               <Trash2 className="w-4 h-4" />
             </button>
-            <Move className="w-4 h-4 text-gray-300 mx-2" />
           </>
         )}
       </div>
@@ -127,16 +129,47 @@ export function BlockCanvas({
             <div
               key={block.id}
               onClick={() => onSelect(index)}
-              className={`relative group rounded-xl border p-4 cursor-pointer ${
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragIndex !== null && dragIndex !== index) setDragOverIndex(index);
+              }}
+              onDragLeave={() => setDragOverIndex((prev) => (prev === index ? null : prev))}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragIndex !== null && dragIndex !== index) onMove(dragIndex, index);
+                setDragIndex(null);
+                setDragOverIndex(null);
+              }}
+              className={`relative group rounded-xl border p-4 cursor-pointer transition-all ${
                 selectedIndex === index
                   ? 'border-[#B28B53] bg-[#B28B53]/5 shadow-sm'
-                  : 'border-gray-100 bg-white hover:border-gray-200 transition-colors'
+                  : 'border-gray-100 bg-white hover:border-gray-200'
+              } ${dragIndex === index ? 'opacity-40' : ''} ${
+                dragOverIndex === index ? 'border-dashed ring-2 ring-[#B28B53]/30' : ''
               }`}
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  {block.type.charAt(0).toUpperCase() + block.type.slice(1)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    draggable
+                    onDragStart={(e) => {
+                      setDragIndex(index);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="cursor-grab active:cursor-grabbing text-gray-300 hover:text-[#B28B53]"
+                    title="Drag to reorder"
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    {block.type.charAt(0).toUpperCase() + block.type.slice(1)}
+                  </span>
+                </div>
                 <span className="text-xs text-gray-300 bg-gray-100 px-2 py-0.5 rounded">
                   #{index + 1}
                 </span>
