@@ -123,34 +123,34 @@ export function BlogPreview({ onClose, title, summary, author, image, blocks, de
   return (
     <div className="fixed inset-0 z-[120] bg-gray-900/80 flex flex-col">
       {/* Top bar */}
-      <div className="flex items-center justify-between px-6 py-3 bg-gray-900 text-white shrink-0 border-b border-white/10">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 bg-white text-gray-900 shrink-0 border-b border-gray-200 shadow-md">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             onClick={onClose}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border-2 border-gray-900 text-sm font-bold text-gray-900 hover:bg-gray-900 hover:text-white transition-colors shrink-0"
             title="Back to editor"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to editor
+            <ArrowLeft className="w-4 h-4" strokeWidth={3} /> Back to editor
           </button>
-          <span className="hidden sm:inline text-sm font-semibold">Post Preview</span>
-          <span className="hidden md:inline text-xs text-gray-400">This is how it will appear when published</span>
+          <span className="hidden sm:inline text-sm font-bold">Post Preview</span>
+          <span className="hidden lg:inline text-xs text-gray-500">This is how it will appear when published</span>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex bg-white/10 rounded-lg p-0.5">
-            <button onClick={() => setDevice('desktop')} className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded text-xs transition-colors ${device === 'desktop' ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}>
-              <Monitor className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Desktop</span>
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex bg-gray-100 rounded-lg p-0.5">
+            <button onClick={() => setDevice('desktop')} className={`flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors ${device === 'desktop' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'}`}>
+              <Monitor className="w-4 h-4" strokeWidth={2.5} /> <span className="hidden sm:inline">Desktop</span>
             </button>
-            <button onClick={() => setDevice('mobile')} className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded text-xs transition-colors ${device === 'mobile' ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}>
-              <Smartphone className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Mobile</span>
+            <button onClick={() => setDevice('mobile')} className={`flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors ${device === 'mobile' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'}`}>
+              <Smartphone className="w-4 h-4" strokeWidth={2.5} /> <span className="hidden sm:inline">Mobile</span>
             </button>
           </div>
           <button
             onClick={onClose}
-            className="flex items-center justify-center w-9 h-9 rounded-lg bg-white/10 hover:bg-red-500 text-white transition-colors shrink-0"
+            className="flex items-center justify-center w-10 h-10 rounded-lg border-2 border-gray-900 text-black hover:bg-gray-900 hover:text-white transition-colors shrink-0"
             title="Close preview"
             aria-label="Close preview"
           >
-            <X className="w-5 h-5" />
+            <X className="w-6 h-6" strokeWidth={3} />
           </button>
         </div>
       </div>
