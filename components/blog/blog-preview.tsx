@@ -135,16 +135,21 @@ export function BlogPreview({ onClose, title, summary, author, image, blocks, de
           <span className="hidden sm:inline text-sm font-semibold">Post Preview</span>
           <span className="hidden md:inline text-xs text-gray-400">This is how it will appear when published</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex bg-white/10 rounded-lg p-0.5">
-            <button onClick={() => setDevice('desktop')} className={`flex items-center gap-1 px-3 py-1 rounded text-xs transition-colors ${device === 'desktop' ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}>
-              <Monitor className="w-3.5 h-3.5" /> Desktop
+            <button onClick={() => setDevice('desktop')} className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded text-xs transition-colors ${device === 'desktop' ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}>
+              <Monitor className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Desktop</span>
             </button>
-            <button onClick={() => setDevice('mobile')} className={`flex items-center gap-1 px-3 py-1 rounded text-xs transition-colors ${device === 'mobile' ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}>
-              <Smartphone className="w-3.5 h-3.5" /> Mobile
+            <button onClick={() => setDevice('mobile')} className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded text-xs transition-colors ${device === 'mobile' ? 'bg-white text-gray-900' : 'text-gray-300 hover:text-white'}`}>
+              <Smartphone className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Mobile</span>
             </button>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded hover:bg-white/10 transition-colors" title="Close preview">
+          <button
+            onClick={onClose}
+            className="flex items-center justify-center w-9 h-9 rounded-lg bg-white/10 hover:bg-red-500 text-white transition-colors shrink-0"
+            title="Close preview"
+            aria-label="Close preview"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
