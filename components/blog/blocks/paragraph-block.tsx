@@ -1,7 +1,9 @@
 'use client';
 
+import React from 'react';
+
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
-import { Textarea, Input } from '@/components/ui';
+import { Textarea, Input, Select } from '@/components/ui';
 
 interface ParagraphBlockProps {
   block: BlogBlock;

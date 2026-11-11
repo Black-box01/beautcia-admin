@@ -1,8 +1,10 @@
 'use client';
 
+import React from 'react';
+
 import { BlogBlock, BlockMeta, BlockType } from '@/components/blog/lib/block-types';
 import { Input, Select } from '@/components/ui';
-import { X, Palette, Layout, FontSize, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+import { X, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 
 interface BlockSettingsProps {
   block: BlogBlock | null;
@@ -21,13 +23,18 @@ export function BlockSettings({ block, onUpdate, onClose }: BlockSettingsProps) 
 
   const handleMetaChange = (key: keyof BlockMeta, value: any) => {
     setMeta((prev) => ({ ...prev, [key]: value }));
-    onUpdate({ ...block, meta: { ...prev: meta as any, [key]: value } as BlockMeta });
+    onUpdate({ ...block, meta: { ...meta, [key]: value } as BlockMeta });
   };
 
   const alignmentIcons: Record<string, any> = {
     left: AlignLeft,
     center: AlignCenter,
     right: AlignRight,
+  };
+
+  const renderAlignmentIcon = (align: string) => {
+    const Icon = alignmentIcons[align as keyof typeof alignmentIcons];
+    return <Icon className="w-4 h-4" />;
   };
 
   return (
@@ -77,7 +84,7 @@ export function BlockSettings({ block, onUpdate, onClose }: BlockSettingsProps) 
                     : 'border-gray-100 hover:border-gray-200'
                 }`}
               >
-                <alignmentIcons[align] className="w-4 h-4" />
+                {renderAlignmentIcon(align)}
                 <span className="text-xs">{align}</span>
               </button>
             ))}

@@ -1,7 +1,7 @@
 'use client';
 
 import { Input, Select, Textarea, Button } from '@/components/ui';
-import { Palette, Layout, FontSize, Save } from 'lucide-react';
+import { Palette } from 'lucide-react';
 
 interface DesignPanelProps {
   design: any;
@@ -27,7 +27,7 @@ export function DesignPanel({ design, onUpdate }: DesignPanelProps) {
               { value: 'grid', label: 'Grid' },
               { value: 'magazine', label: 'Magazine' },
               { value: 'full-width', label: 'Full Width' },
-            ].map((v) => ({ value: v, label: v.label }))}
+            ].map((v) => ({ value: v.value, label: v.label }))}
             value={design.template || 'single-column'}
             onChange={(e) => onUpdate({ template: e.target.value })}
           />
@@ -66,7 +66,7 @@ export function DesignPanel({ design, onUpdate }: DesignPanelProps) {
               { value: 'cool', label: 'Cool Blues' },
               { value: 'minimal', label: 'Minimal Monochrome' },
               { value: 'dark', label: 'Dark Mode' },
-            ].map((v) => ({ value: v, label: v.label }))}
+            ].map((v) => ({ value: v.value, label: v.label }))}
             value={design.colorScheme || 'default'}
             onChange={(e) => onUpdate({ colorScheme: e.target.value })}
           />
@@ -76,8 +76,8 @@ export function DesignPanel({ design, onUpdate }: DesignPanelProps) {
           <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Layout</h3>
           <Select
             label="Column Count"
-            options={[1, 2, 3].map((v) => ({ value: v, label: `${v} Column${v > 1 ? 's' : ''}` }))}
-            value={design.columnCount ?? 1}
+            options={[1, 2, 3].map((v) => ({ value: String(v), label: `${v} Column${v > 1 ? 's' : ''}` }))}
+            value={String(design.columnCount ?? 1)}
             onChange={(e) => onUpdate({ columnCount: Number(e.target.value) })}
           />
         </div>

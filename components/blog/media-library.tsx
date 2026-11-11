@@ -1,5 +1,7 @@
 'use client';
 
+import React from 'react';
+
 import { Input, Button } from '@/components/ui';
 import { Search, Upload, Image as ImageIcon, X } from 'lucide-react';
 

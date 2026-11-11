@@ -1,5 +1,7 @@
 'use client';
 
+import React from 'react';
+
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
 import { Select } from '@/components/ui';
 
@@ -16,8 +18,8 @@ export function TOCBlock({ block, onUpdate }: TOCBlockProps) {
   };
 
   const toggleLevel = (level: number) => {
-    setHeadingLevels((prev) =>
-      prev.includes(level) ? prev.filter((l) => l !== level) : [...prev, level].sort((a, b) => a - b)
+    setHeadingLevels((prev: number[]) =>
+      prev.includes(level) ? prev.filter((l: number) => l !== level) : [...prev, level].sort((a, b) => a - b)
     );
   };
 

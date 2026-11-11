@@ -1,5 +1,7 @@
 'use client';
 
+import React from 'react';
+
 import { BlogBlock, BlockType } from '@/components/blog/lib/block-types';
 import {
   HeadingBlock,
@@ -138,7 +140,7 @@ export function BlockCanvas({
                 #{index + 1}
               </span>
             </div>
-            <BlockEditor block={block} onUpdate={(updated) => onUpdate(index, updated)} />
+            <BlockEditor block={block} onUpdate={(updated: BlogBlock) => onUpdate(index, updated)} />
           </div>
         ))}
         {blocks.length === 0 && (

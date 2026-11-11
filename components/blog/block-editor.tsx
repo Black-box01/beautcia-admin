@@ -1,5 +1,7 @@
 'use client';
 
+import React from 'react';
+
 import { BlogBlock, BlogSeoMeta, BLOCK_TYPES, createBlock, getDefaultContentForType } from '@/components/blog/lib/block-types';
 import { BlockCanvas } from '@/components/blog/block-canvas';
 import { BlockInserter } from '@/components/blog/block-inserter';
@@ -71,7 +73,7 @@ export function BlockEditor({
   const addBlock = (type: (typeof BLOCK_TYPES)[number]['type'], order: number) => {
     const newBlock = createBlock(type, order);
     setBlocks((prev) => [...prev, newBlock]);
-    setSelectedBlockIndex(prev => prev.length);
+    setSelectedBlockIndex(blocks.length);
   };
 
   const updateBlock = (index: number, updatedBlock: BlogBlock) => {
@@ -343,7 +345,7 @@ export function BlockEditor({
                     Close
                   </button>
                 </div>
-                <BlockSettings block={selectedBlock} onUpdate={updateBlock} onClose={() => setShowSettings(false)} />
+                <BlockSettings block={selectedBlock} onUpdate={(updatedBlock) => updateBlock(selectedBlockIndex ?? 0, updatedBlock)} onClose={() => setShowSettings(false)} />
               </div>
             )}
 

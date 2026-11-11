@@ -1,7 +1,9 @@
 'use client';
 
+import React from 'react';
+
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
-import { Input } from '@/components/ui';
+import { Input, Select } from '@/components/ui';
 
 interface ButtonBlockProps {
   block: BlogBlock;

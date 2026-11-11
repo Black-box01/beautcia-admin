@@ -1,5 +1,7 @@
 'use client';
 
+import React from 'react';
+
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
 import { Input, Textarea, Select } from '@/components/ui';
 
@@ -30,7 +32,7 @@ export function HeadingBlock({ block, onUpdate }: HeadingBlockProps) {
           label="Heading Level"
           options={levelOptions}
           value={String(level)}
-          onChange={(e) => setLevel(parseInt(e.target.value))}
+          onChange={(e) => { const l = parseInt(e.target.value); setLevel(l); handleUpdate({ level: l }); }}
           className="w-32"
         />
         <span className="px-2 py-1 rounded bg-gray-100 text-xs text-gray-500 font-mono">
@@ -40,7 +42,7 @@ export function HeadingBlock({ block, onUpdate }: HeadingBlockProps) {
       <Textarea
         label="Heading Text"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { setText(e.target.value); handleUpdate({ text: e.target.value }); }}
         className="min-h-[60px]"
       />
       <div className="grid grid-cols-2 gap-4">
@@ -57,7 +59,6 @@ export function HeadingBlock({ block, onUpdate }: HeadingBlockProps) {
           onChange={(e) => handleUpdate({ alignment: e.target.value as any })}
         />
       </div>
-      {text !== block.content.text || level !== block.content.level && handleUpdate({ text, level })}
     </div>
   );
 }
