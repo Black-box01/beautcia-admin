@@ -72,6 +72,7 @@ export default function EditBlogPage() {
         initialAuthor={post?.author || 'Beautcia'}
         initialStatus={post?.status || 'draft'}
         initialImage={post?.image || ''}
+        initialDesign={post?.design || {}}
         onSave={handleSave}
         onCancel={() => router.push('/dashboard/blog')}
         isPending={updateMutation.isPending}

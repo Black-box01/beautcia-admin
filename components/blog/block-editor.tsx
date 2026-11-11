@@ -6,6 +6,7 @@ import { BlockInserter } from '@/components/blog/block-inserter';
 import { BlockSettings } from '@/components/blog/block-settings';
 import { MediaLibrary } from '@/components/blog/media-library';
 import { SEOPanel } from '@/components/blog/seo-panel';
+import { DesignPanel } from '@/components/blog/design-panel';
 import { Button, Input, Textarea, Select } from '@/components/ui';
 import { Plus, Save, Eye, ArrowLeft, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X } from 'lucide-react';
 
@@ -26,6 +27,7 @@ interface BlockEditorProps {
   initialAuthor?: string;
   initialStatus?: string;
   initialImage?: string;
+  initialDesign?: any;
   onSave: (data: any) => void;
   onCancel: () => void;
   isPending?: boolean;
@@ -40,6 +42,7 @@ export function BlockEditor({
   initialAuthor = 'Beautcia',
   initialStatus = 'draft',
   initialImage = '',
+  initialDesign = {},
   onSave,
   onCancel,
   isPending = false,
@@ -52,6 +55,8 @@ export function BlockEditor({
   const [author, setAuthor] = React.useState(initialAuthor);
   const [status, setStatus] = React.useState(initialStatus);
   const [featuredImage, setFeaturedImage] = React.useState(initialImage);
+  const [design, setDesign] = React.useState<Record<string, any>>({ ...initialDesign });
+  const [showDesign, setShowDesign] = React.useState(false);
   const [selectedBlockIndex, setSelectedBlockIndex] = React.useState<number | null>(null);
   const [showInserter, setShowInserter] = React.useState(false);
   const [showMediaLibrary, setShowMediaLibrary] = React.useState(false);
@@ -163,6 +168,7 @@ export function BlockEditor({
       author,
       status: publish ? 'published' : status,
       image: featuredImage || undefined,
+      design,
     });
   };
 
@@ -417,13 +423,21 @@ export function BlockEditor({
                 {showSettings ? 'Hide' : 'Show'} Block Settings
               </button>
               <button
-                onClick={() => setShowMediaLibrary(true)}
-                className="px-3 py-2 rounded-lg text-sm font-medium bg-white text-gray-600 border border-gray-200 hover:border-[#B28B53] transition-colors"
+                onClick={() => setShowDesign(!showDesign)}
+                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  showDesign ? 'bg-[#B28B53] text-white' : 'bg-white text-gray-600 border border-gray-200'
+                }`}
               >
-                <Image className="w-3 h-3 mr-2" /> Media Library
+                {showDesign ? 'Hide' : 'Show'} Design
               </button>
             </div>
           </div>
+
+          {showDesign && (
+            <div className="p-6 border-t border-gray-100 bg-white">
+              <DesignPanel design={design} onUpdate={setDesign} />
+            </div>
+          )}
         </div>
       </div>
 
