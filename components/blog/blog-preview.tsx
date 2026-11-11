@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Eye, X, Monitor, Smartphone } from 'lucide-react';
+import { X, Monitor, Smartphone, ArrowLeft } from 'lucide-react';
 
 interface BlogPreviewProps {
   onClose: () => void;
@@ -106,6 +106,14 @@ function BlockPreview({ block, index, headingBlocks }: { block: any; index: numb
 export function BlogPreview({ onClose, title, summary, author, image, blocks, design = {} }: BlogPreviewProps) {
   const [device, setDevice] = React.useState<'desktop' | 'mobile'>('desktop');
 
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const templateClass = TEMPLATE_CLASSES[design.template || 'single-column'] || TEMPLATE_CLASSES['single-column'];
   const colorClass = COLOR_SCHEME_CLASSES[design.colorScheme || 'default'] || COLOR_SCHEME_CLASSES['default'];
   const fontSize = FONT_SIZES[design.fontSize || 'base'] || FONT_SIZES['base'];
@@ -117,9 +125,15 @@ export function BlogPreview({ onClose, title, summary, author, image, blocks, de
       {/* Top bar */}
       <div className="flex items-center justify-between px-6 py-3 bg-gray-900 text-white shrink-0 border-b border-white/10">
         <div className="flex items-center gap-3">
-          <Eye className="w-4 h-4 text-[#B28B53]" />
-          <span className="text-sm font-semibold">Post Preview</span>
-          <span className="hidden sm:inline text-xs text-gray-400">This is how it will appear when published</span>
+          <button
+            onClick={onClose}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors"
+            title="Back to editor"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to editor
+          </button>
+          <span className="hidden sm:inline text-sm font-semibold">Post Preview</span>
+          <span className="hidden md:inline text-xs text-gray-400">This is how it will appear when published</span>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex bg-white/10 rounded-lg p-0.5">
@@ -137,8 +151,8 @@ export function BlogPreview({ onClose, title, summary, author, image, blocks, de
       </div>
 
       {/* Preview body */}
-      <div className="flex-1 overflow-y-auto bg-gray-100 p-4 md:p-8">
-        <div className={`mx-auto bg-white shadow-2xl rounded-xl overflow-hidden transition-all duration-300 ${device === 'mobile' ? 'max-w-sm' : 'max-w-5xl'}`}>
+      <div className="flex-1 overflow-y-auto bg-gray-100 p-4 md:p-8" onClick={onClose}>
+        <div className={`mx-auto bg-white shadow-2xl rounded-xl overflow-hidden transition-all duration-300 ${device === 'mobile' ? 'max-w-sm' : 'max-w-5xl'}`} onClick={(e) => e.stopPropagation()}>
           <article className={`px-6 md:px-10 py-12 ${device === 'desktop' ? 'max-w-3xl' : ''} mx-auto`}>
             <div className="mb-4 flex items-center gap-3 text-sm text-gray-500">
               <span className="font-semibold text-[#B28B53]">{date}</span>
