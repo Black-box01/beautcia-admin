@@ -727,6 +727,58 @@ function SocialFooterTab({ settings, siteId, onSave, isSaving }: {
         </div>
       </div>
 
+      <h2 className="text-lg font-bold text-[#0b1c30] mb-4">Contact</h2>
+      <div className="space-y-4 max-w-2xl mb-8">
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Contact Phone</label>
+          <Input value={formValues['footer.contactPhone'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.contactPhone': e.target.value })} placeholder="+2348..." />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Contact Email</label>
+          <Input value={formValues['footer.contactEmail'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.contactEmail': e.target.value })} placeholder="hello@beautcia.com" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Contact WhatsApp</label>
+          <Input value={formValues['footer.contactWhatsApp'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.contactWhatsApp': e.target.value })} placeholder="+2348..." />
+        </div>
+      </div>
+
+      <h2 className="text-lg font-bold text-[#0b1c30] mb-4">App Download Links</h2>
+      <div className="space-y-4 max-w-2xl mb-8">
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Google Play URL</label>
+          <Input value={formValues['footer.playStoreUrl'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.playStoreUrl': e.target.value })} placeholder="https://play.google.com/..." />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">App Store URL</label>
+          <Input value={formValues['footer.appStoreUrl'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.appStoreUrl': e.target.value })} placeholder="https://apps.apple.com/..." />
+        </div>
+      </div>
+
+      <h2 className="text-lg font-bold text-[#0b1c30] mb-4">Developer Credit</h2>
+      <div className="space-y-4 max-w-2xl mb-6">
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Developer Name</label>
+          <Input value={formValues['footer.devCreditName'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.devCreditName': e.target.value })} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Developer Website</label>
+          <Input value={formValues['footer.devCreditUrl'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.devCreditUrl': e.target.value })} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Developer Email</label>
+          <Input value={formValues['footer.devCreditEmail'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.devCreditEmail': e.target.value })} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Developer Phone 1</label>
+          <Input value={formValues['footer.devCreditPhone1'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.devCreditPhone1': e.target.value })} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-[#5f5e5e] mb-1">Developer Phone 2</label>
+          <Input value={formValues['footer.devCreditPhone2'] || ''} onChange={(e) => setFormValues({ ...formValues, 'footer.devCreditPhone2': e.target.value })} />
+        </div>
+      </div>
+
       <Button onClick={handleSave} disabled={isSaving}>
         {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
         Save Changes
