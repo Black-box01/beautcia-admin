@@ -170,9 +170,22 @@ export function BlockCanvas({
                     {block.type.charAt(0).toUpperCase() + block.type.slice(1)}
                   </span>
                 </div>
-                <span className="text-xs text-gray-300 bg-gray-100 px-2 py-0.5 rounded">
-                  #{index + 1}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-gray-300 bg-gray-100 px-2 py-0.5 rounded">
+                    #{index + 1}
+                  </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemove(index);
+                    }}
+                    className="p-1 rounded text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                    title="Delete block"
+                    aria-label="Delete block"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <BlockEditor block={block} onUpdate={(updated: BlogBlock) => onUpdate(index, updated)} />
             </div>
