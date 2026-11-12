@@ -140,7 +140,15 @@ export function BlockEditor({
         },
         body: JSON.stringify({
           blocks: blocksWithOrder,
+          // Send SEO fields both flattened (top-level) and nested; the post
+          // title/summary are used as fallbacks for meta title/description.
+          ...seoMeta,
+          metaTitle: seoMeta.metaTitle || title,
+          metaDescription: seoMeta.metaDescription || summary,
+          noIndex: seoMeta.noIndex === true,
           seoMeta,
+          title,
+          summary,
           author,
         }),
       });
@@ -453,14 +461,21 @@ export function BlockEditor({
               </div>
               <div className="p-4 rounded-xl border border-gray-100 bg-gray-50">
                 <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Recommendations</h4>
-                <ul className="space-y-2 text-sm">
-                  {seoScore.recommendations.map((rec, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <AlertTriangle className="w-3 h-3 text-amber-500 mt-0.5 shrink-0" />
-                      <p className="text-gray-700">{rec}</p>
-                    </li>
-                  ))}
-                </ul>
+                {seoScore.recommendations.length === 0 ? (
+                  <div className="flex items-center gap-2 text-sm text-emerald-600">
+                    <CheckCircle className="w-4 h-4" />
+                    <p>All checks passed. Great job!</p>
+                  </div>
+                ) : (
+                  <ul className="space-y-2 text-sm">
+                    {seoScore.recommendations.map((rec, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <AlertTriangle className="w-3 h-3 text-amber-500 mt-0.5 shrink-0" />
+                        <p className="text-gray-700">{rec}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           </div>
