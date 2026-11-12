@@ -46,9 +46,10 @@ export function MediaLibrary({ isOpen, onClose, onSelect }: MediaLibraryProps) {
         },
       });
       const data = await res.json();
-      if (data.data?.url) {
+      const url = data?.data?.url || data?.url;
+      if (url) {
         setMedia((prev) => [
-          { id: Date.now().toString(), url: data.data.url, altText: file.name, fileType: 'image', uploadedAt: new Date().toISOString() },
+          { id: Date.now().toString(), url, altText: file.name, fileType: 'image', uploadedAt: new Date().toISOString() },
           ...prev,
         ]);
       }

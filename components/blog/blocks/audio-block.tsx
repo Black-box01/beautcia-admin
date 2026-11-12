@@ -3,6 +3,7 @@
 import React from 'react';
 
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
+import { MediaUpload } from '@/components/blog/media-upload';
 import { Input, Textarea, Select } from '@/components/ui';
 
 interface AudioBlockProps {
@@ -20,6 +21,15 @@ export function AudioBlock({ block, onUpdate }: AudioBlockProps) {
 
   return (
     <div className="space-y-4">
+      <MediaUpload
+        accept="audio/*"
+        resourceType="video"
+        kind="Audio"
+        onUploaded={(url) => {
+          setSrc(url);
+          handleUpdate({ src: url });
+        }}
+      />
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Audio URL</label>
         <Input

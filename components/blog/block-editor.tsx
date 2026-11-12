@@ -117,7 +117,8 @@ export function BlockEditor({
         headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` },
       });
       const data = await res.json();
-      if (data.data?.url) setFeaturedImage(data.data.url);
+      const url = data?.data?.url || data?.url;
+      if (url) setFeaturedImage(url);
     } catch (err) {
       console.error('Upload failed:', err);
     } finally {

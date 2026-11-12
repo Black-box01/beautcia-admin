@@ -3,6 +3,7 @@
 import React from 'react';
 
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
+import { MediaUpload } from '@/components/blog/media-upload';
 import { Input, Textarea, Select } from '@/components/ui';
 
 interface ImageBlockProps {
@@ -23,6 +24,15 @@ export function ImageBlock({ block, onUpdate }: ImageBlockProps) {
 
   return (
     <div className="space-y-4">
+      <MediaUpload
+        accept="image/*"
+        resourceType="image"
+        kind="Image"
+        onUploaded={(url) => {
+          setSrc(url);
+          handleUpdate({ src: url });
+        }}
+      />
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Image URL</label>
         <Input

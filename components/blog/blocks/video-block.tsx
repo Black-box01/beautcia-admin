@@ -3,6 +3,7 @@
 import React from 'react';
 
 import { BlockMeta, BlogBlock } from '@/components/blog/lib/block-types';
+import { MediaUpload } from '@/components/blog/media-upload';
 import { Input, Select } from '@/components/ui';
 
 interface VideoBlockProps {
@@ -20,6 +21,15 @@ export function VideoBlock({ block, onUpdate }: VideoBlockProps) {
 
   return (
     <div className="space-y-4">
+      <MediaUpload
+        accept="video/*"
+        resourceType="video"
+        kind="Video"
+        onUploaded={(url) => {
+          setSrc(url);
+          handleUpdate({ src: url });
+        }}
+      />
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Video URL</label>
         <Input
@@ -31,6 +41,15 @@ export function VideoBlock({ block, onUpdate }: VideoBlockProps) {
           placeholder="https://example.com/video.mp4 or YouTube URL"
         />
       </div>
+      <MediaUpload
+        accept="image/*"
+        resourceType="image"
+        kind="Poster image"
+        onUploaded={(url) => {
+          setPoster(url);
+          handleUpdate({ poster: url });
+        }}
+      />
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Poster Image URL</label>
         <Input
