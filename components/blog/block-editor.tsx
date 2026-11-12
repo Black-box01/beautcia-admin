@@ -11,7 +11,8 @@ import { SEOPanel } from '@/components/blog/seo-panel';
 import { DesignPanel } from '@/components/blog/design-panel';
 import { BlogPreview } from '@/components/blog/blog-preview';
 import { Button, Input, Textarea, Select } from '@/components/ui';
-import { Plus, Save, Eye, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X } from 'lucide-react';
+import { apiClient } from '@/lib/api-client';
+import { Plus, Save, Eye, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X, Info } from 'lucide-react';
 
 interface SEOScore {
   overall: number;
@@ -68,6 +69,7 @@ export function BlockEditor({
   const [uploadingImage, setUploadingImage] = React.useState(false);
   const [seoScore, setSeoScore] = React.useState<SEOScore | null>(null);
   const [analyzing, setAnalyzing] = React.useState(false);
+  const [analyzeError, setAnalyzeError] = React.useState<string | null>(null);
   const [showPreview, setShowPreview] = React.useState(false);
 
   const selectedBlock = blocks[selectedBlockIndex ?? -1];
@@ -131,34 +133,37 @@ export function BlockEditor({
   const analyzeSEO = async () => {
     const blocksWithOrder = blocks.map((b, i) => ({ ...b, order: i }));
     setAnalyzing(true);
+    setAnalyzeError(null);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3006'}/blog/analyze`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('adminToken')}`,
-        },
-        body: JSON.stringify({
-          blocks: blocksWithOrder,
-          // Send SEO fields both flattened (top-level) and nested; the post
-          // title/summary are used as fallbacks for meta title/description.
-          ...seoMeta,
-          metaTitle: seoMeta.metaTitle || title,
-          metaDescription: seoMeta.metaDescription || summary,
-          noIndex: seoMeta.noIndex === true,
-          seoMeta,
-          title,
-          summary,
-          author,
-        }),
+      const res = await apiClient.post('/blog/analyze', {
+        blocks: blocksWithOrder,
+        // Send SEO fields both flattened (top-level) and nested; the post
+        // title/summary are used as fallbacks for meta title/description.
+        ...seoMeta,
+        metaTitle: seoMeta.metaTitle || title,
+        metaDescription: seoMeta.metaDescription || summary,
+        noIndex: seoMeta.noIndex === true,
+        seoMeta,
+        title,
+        summary,
+        author,
       });
-      const data = await res.json();
+      const data = res.data;
       if (data.data) {
         setSeoScore(data.data);
         setShowSEOScore(true);
+      } else {
+        setAnalyzeError('The server returned no analysis data.');
       }
-    } catch (err) {
-      console.error('SEO analysis failed:', err);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        (err?.code === 'ERR_NETWORK' || err?.message === 'Network Error'
+          ? 'Could not reach the server. Make sure the backend is running on ' +
+            (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3006') +
+            '.'
+          : err?.message || 'SEO analysis failed.');
+      setAnalyzeError(Array.isArray(msg) ? msg.join(', ') : String(msg));
     } finally {
       setAnalyzing(false);
     }
@@ -228,6 +233,14 @@ export function BlockEditor({
         </Button>
       </div>
 
+      {/* Analyze error */}
+      {analyzeError && (
+        <div className="flex items-start gap-2 px-6 py-3 bg-red-50 border-b border-red-100 text-sm text-red-700">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+          <span>{analyzeError}</span>
+        </div>
+      )}
+
       {/* SEO Score Alert */}
       {seoScore && (
         <div className="px-6 py-3 bg-gradient-to-r from-[#B28B53]/10 to-[#9A7540]/10 border border-[#B28B53]/20 flex items-center gap-3">
@@ -288,10 +301,90 @@ export function BlockEditor({
 
         {/* Right: Settings & SEO Panel */}
         <div className="w-[420px] border-l border-gray-100 bg-gray-50 flex flex-col">
-          <div className="flex-1 overflow-y-auto p-6 space-y-8">
+          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {/* Quick guide */}
+            <div className="p-4 rounded-xl bg-[#B28B53]/5 border border-[#B28B53]/20">
+              <div className="flex items-center gap-2 mb-2">
+                <Info className="w-4 h-4 text-[#B28B53]" />
+                <h3 className="text-sm font-bold text-gray-900">How to build your post</h3>
+              </div>
+              <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside leading-relaxed">
+                <li>Fill in <b>Post Details</b> (title, summary, author, featured image).</li>
+                <li>Add content with blocks in the canvas — drag the grip to reorder.</li>
+                <li>Click a block, then open <b>Block Settings</b> to style it.</li>
+                <li>Open <b>Design &amp; Layout</b> to set the overall template, fonts &amp; colours.</li>
+                <li>Complete <b>SEO Settings</b>, then click <b>Analyze SEO</b> in the top bar and fix any issues.</li>
+                <li>Click <b>Preview</b> to review, then <b>Save Draft</b> or <b>Publish</b>.</li>
+              </ol>
+            </div>
+
+            {/* Layout & Style: Block Settings + Design */}
+            <div className="space-y-3">
+              <div>
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Layout &amp; Style</h3>
+                <p className="text-xs text-gray-400 mt-1">Style the selected block, or set the overall look of the post.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => {
+                    if (selectedBlock) {
+                      setShowSettings(!showSettings);
+                    } else if (blocks.length > 0) {
+                      setSelectedBlockIndex(0);
+                      setShowSettings(true);
+                    }
+                  }}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    showSettings ? 'bg-[#B28B53] text-white' : 'bg-white text-gray-600 border border-gray-200'
+                  }`}
+                >
+                  {showSettings ? 'Hide' : 'Show'} Block Settings
+                </button>
+                <button
+                  onClick={() => setShowDesign(!showDesign)}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    showDesign ? 'bg-[#B28B53] text-white' : 'bg-white text-gray-600 border border-gray-200'
+                  }`}
+                >
+                  {showDesign ? 'Hide' : 'Show'} Design
+                </button>
+              </div>
+              <p className="text-xs text-gray-400">
+                {selectedBlock
+                  ? `Editing the "${selectedBlock.type}" block.`
+                  : 'Tip: click a block in the canvas to edit its settings.'}
+              </p>
+            </div>
+
+            {/* Block Settings Panel */}
+            {showSettings && selectedBlock && (
+              <div className="p-4 rounded-xl border border-gray-100 bg-white">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Block Settings</h3>
+                  <button
+                    onClick={() => setShowSettings(false)}
+                    className="text-xs text-gray-400 hover:text-[#B28B53] underline"
+                  >
+                    Close
+                  </button>
+                </div>
+                <BlockSettings block={selectedBlock} onUpdate={(updatedBlock) => updateBlock(selectedBlockIndex ?? 0, updatedBlock)} onClose={() => setShowSettings(false)} />
+              </div>
+            )}
+
+            {/* Design Panel */}
+            {showDesign && (
+              <div className="p-4 rounded-xl border border-gray-100 bg-white">
+                <DesignPanel design={design} onUpdate={(updates) => setDesign((prev) => ({ ...prev, ...updates }))} />
+              </div>
+            )}
+
             {/* Post Details */}
             <div className="space-y-4">
-              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Post Details</h3>
+              <div>
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Post Details</h3>
+                <p className="text-xs text-gray-400 mt-1">Shown in blog listings and at the top of the post. Title and summary are required.</p>
+              </div>
               <Input
                 label="Title *"
                 value={title}
@@ -340,64 +433,12 @@ export function BlockEditor({
               </div>
             </div>
 
-            {/* Block Settings Panel */}
-            {showSettings && selectedBlock && (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Block Settings</h3>
-                  <button
-                    onClick={() => setShowSettings(false)}
-                    className="text-xs text-gray-400 hover:text-[#B28B53] underline"
-                  >
-                    Close
-                  </button>
-                </div>
-                <BlockSettings block={selectedBlock} onUpdate={(updatedBlock) => updateBlock(selectedBlockIndex ?? 0, updatedBlock)} onClose={() => setShowSettings(false)} />
-              </div>
-            )}
-
             {/* SEO Panel */}
-            <SEOPanel seoMeta={seoMeta} onUpdate={(updates) => setSeoMeta((prev) => ({ ...prev, ...updates }))} />
-          </div>
-
-          {/* Bottom actions bar */}
-          <div className="p-4 border-t border-gray-100 bg-white">
-            <div className="flex items-center gap-2 text-xs text-gray-500 mb-3">
-              <Palette className="w-3 h-3" />
-              <span>Design & Layout</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => {
-                  if (selectedBlock) {
-                    setShowSettings(!showSettings);
-                  } else if (blocks.length > 0) {
-                    setSelectedBlockIndex(0);
-                    setShowSettings(true);
-                  }
-                }}
-                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  showSettings ? 'bg-[#B28B53] text-white' : 'bg-white text-gray-600 border border-gray-200'
-                }`}
-              >
-                {showSettings ? 'Hide' : 'Show'} Block Settings
-              </button>
-              <button
-                onClick={() => setShowDesign(!showDesign)}
-                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  showDesign ? 'bg-[#B28B53] text-white' : 'bg-white text-gray-600 border border-gray-200'
-                }`}
-              >
-                {showDesign ? 'Hide' : 'Show'} Design
-              </button>
+            <div className="space-y-3">
+              <p className="text-xs text-gray-400">Controls how your post appears in Google and on social media. Fill these in, then click <b>Analyze SEO</b> in the top bar to score your post and see exactly what to fix.</p>
+              <SEOPanel seoMeta={seoMeta} onUpdate={(updates) => setSeoMeta((prev) => ({ ...prev, ...updates }))} />
             </div>
           </div>
-
-          {showDesign && (
-            <div className="p-6 border-t border-gray-100 bg-white">
-              <DesignPanel design={design} onUpdate={(updates) => setDesign((prev) => ({ ...prev, ...updates }))} />
-            </div>
-          )}
         </div>
       </div>
 

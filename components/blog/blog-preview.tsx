@@ -159,6 +159,24 @@ export function BlogPreview({ onClose, title, summary, author, image, blocks, de
       <div className="flex-1 overflow-y-auto bg-gray-100 p-4 md:p-8" onClick={onClose}>
         <div className={`mx-auto bg-white shadow-2xl rounded-xl overflow-hidden transition-all duration-300 ${device === 'mobile' ? 'max-w-sm' : 'max-w-5xl'}`} onClick={(e) => e.stopPropagation()}>
           <article className={`px-6 md:px-10 py-12 ${device === 'desktop' ? 'max-w-3xl' : ''} mx-auto`}>
+            <div className="mb-6 flex items-center justify-between gap-2 pb-4 border-b border-gray-100">
+              <button
+                onClick={onClose}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border-2 border-gray-900 text-sm font-bold text-gray-900 hover:bg-gray-900 hover:text-white transition-colors"
+                title="Back to editor"
+              >
+                <ArrowLeft className="w-4 h-4" strokeWidth={3} /> Back to editor
+              </button>
+              <button
+                onClick={onClose}
+                className="flex items-center justify-center w-10 h-10 rounded-lg border-2 border-gray-900 text-black hover:bg-gray-900 hover:text-white transition-colors shrink-0"
+                aria-label="Close preview"
+                title="Close preview"
+              >
+                <X className="w-6 h-6" strokeWidth={3} />
+              </button>
+            </div>
+
             <div className="mb-4 flex items-center gap-3 text-sm text-gray-500">
               <span className="font-semibold text-[#B28B53]">{date}</span>
               <span aria-hidden="true">•</span>
