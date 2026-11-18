@@ -31,6 +31,7 @@ export function SiteTestimonialsPage({ siteId, siteName }: { siteId: string; sit
 
   const { data: testimonials = [], isLoading } = useQuery({
     queryKey: ['testimonials', siteId],
+    staleTime: 60_000,
     queryFn: async () => {
       const res = await apiClient.get('/testimonials', { params: { siteId } });
       return res.data.data || [];

@@ -79,6 +79,7 @@ export function SiteContentPage({ siteId, siteName }: { siteId: string; siteName
 
   const { data: contentData, isLoading } = useQuery({
     queryKey: ['site-content', siteId],
+    staleTime: 60_000,
     queryFn: async () => {
       const res = await apiClient.get('/site-content', { params: { siteId } });
       return res.data.data as {

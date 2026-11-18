@@ -36,6 +36,7 @@ export function SiteBlogPage({ siteId, siteName, basePath }: { siteId: string; s
 
   const { data: blogPosts = [], isLoading } = useQuery({
     queryKey: ['blog-posts', siteId, statusFilter],
+    staleTime: 60_000,
     queryFn: async () => {
       const params: any = { siteId };
       if (statusFilter) params.status = statusFilter;

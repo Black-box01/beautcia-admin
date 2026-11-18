@@ -116,9 +116,10 @@ export function SiteAnalyticsPage({ siteId, siteName }: SiteAnalyticsPageProps) 
     setRefreshing(false);
   }, [fetchStats, fetchVisitors, fetchOnline, fetchLeads]);
 
-  useEffect(() => { fetchStats(); }, [fetchStats]);
-  useEffect(() => { fetchVisitors(); }, [fetchVisitors]);
-  useEffect(() => { fetchLeads(); }, [fetchLeads]);
+  useEffect(() => {
+    // Parallel initial load to avoid sequential waits
+    Promise.all([fetchStats(), fetchVisitors(), fetchLeads()]);
+  }, [fetchStats, fetchVisitors, fetchLeads]);
 
   useEffect(() => {
     fetchOnline();
