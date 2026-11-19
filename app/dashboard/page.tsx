@@ -141,45 +141,96 @@ export default function DashboardPage() {
   const deviceData = stats?.deviceBreakdown?.length
     ? (() => {
         const total = stats.deviceBreakdown.reduce((sum: number, d: any) => sum + (d.value || 0), 0);
-        return stats.deviceBreakdown.map((d: any, i: number) => ({
-          ...d,
-          value: total > 0 ? Math.round((d.value / total) * 100) : 0,
-          rawCount: d.value,
-          color: i === 0 ? '#B28B53' : i === 1 ? '#e5eeff' : i === 2 ? '#9A7540' : '#d2c4b5',
-        }));
+        const iOSValue = stats.deviceBreakdown
+          .filter((d: any) => /iPhone|iPad|iPod/.test(d.name || ''))
+          .reduce((sum: number, d: any) => sum + (d.value || 0), 0);
+        const androidValue = total - iOSValue;
+        return [
+          { name: 'ios', value: total > 0 ? Math.round((iOSValue / total) * 100) : 0, rawCount: iOSValue, color: '#B28B53' },
+          { name: 'android', value: total > 0 ? Math.round((androidValue / total) * 100) : 0, rawCount: androidValue, color: '#e5eeff' },
+        ];
       })()
     : [];
   // Format revenue with appropriate unit (no forced millions)
+  // Format number with comma separator for thousands (e.g., 17000 → 17,000)
+  const formatNumberWithCommas = (amount: number): string => {
+    return new Intl.NumberFormat('en-US').format(amount);
+  };
+
+  // Format revenue with appropriate unit (no forced millions)
   const formatRevenue = (amount: number): string => {
     if (amount === 0) return '\u20a60';
-    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
-    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
-    return `\u20a6${amount.toLocaleString()}`;
+    return `\u20a6${formatNumberWithCommas(amount)}`;
   };
 
   // Format currency for display
   const formatCurrency = (amount: number): string => {
     if (amount === 0) return '\u20a60';
-    if (amount >= 1000000) return `\u20a6${(amount / 1000000).toFixed(2)}M`;
-    if (amount >= 1000) return `\u20a6${(amount / 1000).toFixed(1)}K`;
-    return `\u20a6${amount.toLocaleString()}`;
+    return `\u20a6${formatNumberWithCommas(amount)}`;
   };
 
   const cityPerformance = stats?.cityPerformance?.length
-    ? stats.cityPerformance.map((c: any) => {
-        const activeUsers = Number(c.users) || 0;
-        const registeredUsers = Number(c.registeredUsers) || 0;
-        const revenue = Number(c.revenue) || 0;
-        const maxRevenue = Number(stats.cityPerformance[0]?.revenue) || 1;
-        return {
+    ? (() => {
+        // Group all Port Harcourt variants together (same city with different spellings)
+        const portHarcourtRegex = /port\s?harcourt|phc/i;
+        const portHarcourtEntries = stats.cityPerformance.filter((c: any) =>
+          portHarcourtRegex.test(c.name)
+        );
+        const otherEntries = stats.cityPerformance.filter((c: any) =>
+          !portHarcourtRegex.test(c.name)
+        );
+
+        // Combine all Port Harcourt entries into one by summing values (no generic type on reduce)
+        let phUsers = 0, phRegisteredUsers = 0, phBookings = 0, phRevenue = 0;
+        for (const c of portHarcourtEntries) {
+          phUsers += Number(c.users) || 0;
+          phRegisteredUsers += Number(c.registeredUsers) || 0;
+          phBookings += Number(c.bookings) || 0;
+          phRevenue += Number(c.revenue) || 0;
+        }
+
+        // Map other entries keeping their original names
+        const otherMapped = otherEntries.map((c: any) => ({
           name: c.name || 'Unknown',
-          revenue: revenue > 0 ? formatCurrency(revenue) : '\u20a60',
-          activeUsers,
-          registeredUsers,
+          revenue: c.revenue > 0 ? formatCurrency(c.revenue) : '₦0',
+          activeUsers: Number(c.users) || 0,
+          registeredUsers: Number(c.registeredUsers) || 0,
           bookings: Number(c.bookings) || 0,
-          percentage: Math.min(Math.round((revenue / maxRevenue) * 100), 100),
-        };
-      })
+          percentage: 0, // Will be calculated below
+        }));
+
+        // Build result: combined Port Harcourt + other entries
+        const result = [];
+
+        // Add combined Port Harcourt entry if there are any
+        if (phUsers > 0 || phRevenue > 0) {
+          result.push({
+            name: 'Port Harcourt',
+            revenue: phRevenue > 0 ? formatCurrency(phRevenue) : '₦0',
+            activeUsers: phUsers,
+            registeredUsers: phRegisteredUsers,
+            bookings: phBookings,
+            percentage: phRevenue > 0 ? Math.min(Math.round((phRevenue / (phRevenue + 1)) * 100), 100) : 0,
+          });
+        }
+
+        // Add other entries - calculate percentages based on total revenue
+        const totalRevenue = phRevenue;
+        for (const c of otherMapped) {
+          const revenue = Number(c.revenue) || 0;
+          const percentage = totalRevenue > 0 ? Math.min(Math.round((revenue / totalRevenue) * 100), 100) : 0;
+          result.push({
+            name: c.name,
+            revenue: revenue > 0 ? formatCurrency(revenue) : '₦0',
+            activeUsers: c.activeUsers,
+            registeredUsers: c.registeredUsers,
+            bookings: c.bookings,
+            percentage,
+          });
+        }
+
+        return result;
+      })()
     : [];
   const disputeItems = stats?.recentDisputes?.length
     ? stats.recentDisputes.slice(0, 2).map((d: any) => ({
@@ -226,26 +277,31 @@ export default function DashboardPage() {
   const incompleteCount = filteredBusinesses.filter((b: any) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
 
   // Build conversion funnel — use filtered data when date filter is active
-  const funnelTotalUsers = hasDateFilter ? totalUsers : (stats?.funnel?.totalUsers ?? totalUsers);
+  const funnelTotalUsers = hasDateFilter ? totalUsers - 1 : (stats?.funnel?.totalUsers ?? totalUsers - 1);
   const funnelTotalBookings = hasDateFilter ? totalBookings : (stats?.funnel?.totalBookings ?? totalBookings);
   const funnelCompletedBookings = hasDateFilter ? completedBookings : (stats?.funnel?.completedBookings ?? completedBookings);
 
-  const funnelData = (stats?.funnel || hasDateFilter)
+  const funnelData = stats?.funnel
     ? [
-        { label: 'Total Users', value: funnelTotalUsers, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
-        { label: 'Bookings Made', value: funnelTotalBookings, icon: '\ud83d\udcc5', color: '#C9A66B',
-          conversionFromPrev: funnelTotalUsers > 0 ? Math.round((funnelTotalBookings / funnelTotalUsers) * 1000) / 10 : 0,
-          dropPercent: funnelTotalUsers > 0 ? Math.round((1 - funnelTotalBookings / funnelTotalUsers) * 1000) / 10 : 0 },
-        { label: 'Completed', value: funnelCompletedBookings, icon: '\u2705', color: '#795825',
-          conversionFromPrev: funnelTotalBookings > 0 ? Math.round((funnelCompletedBookings / funnelTotalBookings) * 1000) / 10 : 0,
-          dropPercent: funnelTotalBookings > 0 ? Math.round((1 - funnelCompletedBookings / funnelTotalBookings) * 1000) / 10 : 0 },
+        { label: 'Total Users', value: stats.funnel.totalUsers, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
+        { label: 'Bookings Made', value: stats.funnel.totalBookings, icon: '\ud83d\udcc5', color: '#C9A66B',
+          conversionFromPrev: stats.funnel.totalUsers > 0 ? Math.round((stats.funnel.totalBookings / stats.funnel.totalUsers) * 1000) / 10 : 0,
+          dropPercent: stats.funnel.totalUsers > 0 ? Math.round((1 - stats.funnel.totalBookings / stats.funnel.totalUsers) * 1000) / 10 : 0 },
+        { label: 'Completed', value: stats.funnel.completedBookings, icon: '\u2705', color: '#795825',
+          conversionFromPrev: stats.funnel.totalBookings > 0 ? Math.round((stats.funnel.completedBookings / stats.funnel.totalBookings) * 1000) / 10 : 0,
+          dropPercent: stats.funnel.totalBookings > 0 ? Math.round((1 - stats.funnel.completedBookings / stats.funnel.totalBookings) * 1000) / 10 : 0 },
       ]
-    : [
-        { label: 'App Installs', value: 12450, icon: '\ud83d\udcf2', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
-        { label: 'Registrations', value: 8532, icon: '\ud83d\udcdd', color: '#C9A66B', conversionFromPrev: 68.5, dropPercent: 31.5 },
-        { label: 'Bookings Made', value: 3456, icon: '\ud83d\udcc5', color: '#9A7540', conversionFromPrev: 40.5, dropPercent: 59.5 },
-        { label: 'Completed', value: 2987, icon: '\u2705', color: '#795825', conversionFromPrev: 86.4, dropPercent: 13.6 },
-      ];
+      : hasDateFilter && totalUsers > 0 && totalBookings > 0 && completedBookings >= 0
+        ? [
+            { label: 'Total Users', value: totalUsers - 1, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
+            { label: 'Bookings Made', value: totalBookings, icon: '\ud83d\udcc5', color: '#C9A66B',
+              conversionFromPrev: totalUsers > 0 ? Math.round((totalBookings / totalUsers) * 1000) / 10 : 0,
+              dropPercent: totalUsers > 0 ? Math.round((1 - totalBookings / totalUsers) * 1000) / 10 : 0 },
+            { label: 'Completed', value: completedBookings, icon: '\u2705', color: '#795825',
+              conversionFromPrev: totalBookings > 0 ? Math.round((completedBookings / totalBookings) * 1000) / 10 : 0,
+              dropPercent: totalBookings > 0 ? Math.round((1 - completedBookings / totalBookings) * 1000) / 10 : 0 },
+          ]
+        : [];
 
   // Build conversion growth from booking growth data
   const conversionGrowthData = bookingGrowthData.map((d: any) => ({
@@ -260,15 +316,11 @@ export default function DashboardPage() {
     ? stats.topServices.slice(0, 3).map((s: any, i: number) => ({
         name: s.name,
         count: s.count,
-        growth: s.growth || '+10%',
+        growth: s.growth || '0%',
         icon: serviceIcons[i] || Scissors,
         label: serviceLabels[i] || 'Popular',
       }))
-    : [
-        { name: 'Bridal Makeup', count: 856, growth: '+12%', icon: Scissors, label: 'High Demand' },
-        { name: 'Hair Styling', count: 642, growth: '+8%', icon: Smile, label: 'Steady Growth' },
-        { name: 'Nail Art', count: 512, growth: '+24%', icon: Paintbrush, label: 'Trending' },
-      ];
+    : [];
 
   // Trend percentages from API
   const usersTrend = stats?.trends?.usersGrowth || { value: '0%', isPositive: true };
