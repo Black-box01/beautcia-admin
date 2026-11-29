@@ -5,16 +5,129 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/store';
-import { cn } from '@/lib/utils';
+import { cn, getBookingPaymentView, type BookingPaymentViewInput } from '@/lib/utils';
 import { downloadCSV, downloadMultiSectionCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
 import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import { StatsCard } from '@/components/ui/stats-card';
-import { Users, Calendar, CreditCard, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, BarChart3, Download, Megaphone } from 'lucide-react';
+import { Users, Calendar, TrendingUp, Scissors, Smile, Paintbrush, ChevronRight, ChevronDown, UserCheck, Building2, Building, Shield, ShieldCheck, CheckCircle, DollarSign, UserPlus, Download, Megaphone } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar
 } from 'recharts';
+
+interface FinancialSummary {
+  totalRevenue?: number;
+  grossBookingValue?: number;
+  totalRecordedPayment?: number;
+  platformCollectedCash?: number;
+  directCollectedCash?: number;
+  outstandingBalance?: number;
+  platformFees?: number;
+  feeDebtBalance?: number;
+  pendingGatewayRefunds?: number;
+  totalRefunds?: number;
+  businessWalletPayouts?: number;
+}
+
+interface AnalyticsPageResponse {
+  summary?: FinancialSummary;
+  monthlyRevenue?: Array<{ month: string; recordedPayments: number; refunds: number; revenue: number }>;
+}
+
+interface AdminUser {
+  id: string;
+  role?: string;
+  createdAt?: string;
+}
+
+interface AdminBusiness {
+  id: string;
+  ownerId?: string;
+  createdAt?: string;
+  _isIncompleteProfile?: boolean;
+}
+
+interface AdminBooking {
+  id: string;
+  status?: string;
+  createdAt?: string;
+}
+
+interface BookingGrowthPoint {
+  month: string;
+  monthKey?: string;
+  bookings: number;
+  completed: number;
+}
+
+interface UserGrowthPoint {
+  day: string;
+  month?: string;
+  monthKey?: string;
+  users: number;
+}
+
+interface DevicePoint {
+  name: string;
+  value: number;
+}
+
+interface CityPoint {
+  name: string;
+  users: number;
+  registeredUsers: number;
+  bookings: number;
+  revenue: number;
+}
+
+interface DisputePoint {
+  id: string;
+  reason?: string;
+  status?: string;
+  createdAt?: string;
+}
+
+interface ActiveBooking extends BookingPaymentViewInput {
+  id: string;
+  status: string;
+  date?: string;
+  paymentStatus?: string;
+  clientName?: string;
+  businessName?: string;
+  serviceName?: string;
+}
+
+interface DashboardStats {
+  bookingGrowth?: BookingGrowthPoint[];
+  userGrowth?: UserGrowthPoint[];
+  trafficSources?: Array<{ name: string; percentage: number }>;
+  deviceBreakdown?: DevicePoint[];
+  cityPerformance?: CityPoint[];
+  recentDisputes?: DisputePoint[];
+  funnel?: {
+    totalUsers: number;
+    totalBookings: number;
+    completedBookings: number;
+    newUsers: number;
+  };
+  topServices?: Array<{ name: string; count: number; growth?: string }>;
+  trends?: {
+    usersGrowth?: { value: string; isPositive: boolean };
+    bookingsGrowth?: { value: string; isPositive: boolean };
+  };
+  disputeMetrics?: {
+    total: number;
+    resolved: number;
+    pending: number;
+    resolutionRate: number;
+  };
+  activeBookings?: ActiveBooking[];
+}
+
+const EMPTY_USERS: AdminUser[] = [];
+const EMPTY_BUSINESSES: AdminBusiness[] = [];
+const EMPTY_BOOKINGS: AdminBooking[] = [];
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
@@ -31,77 +144,82 @@ export default function DashboardPage() {
   }, [router, user]);
 
   // Fetch dashboard data - all useQuery calls for consistent hook order
-  const { data: users, isLoading: usersLoading } = useQuery({
+  const { data: users = EMPTY_USERS } = useQuery<AdminUser[]>({
     queryKey: ['users'],
     queryFn: async () => {
       try {
         const response = await apiClient.get('/users');
-        return response.data;
+        return Array.isArray(response.data) ? response.data : response.data?.data || [];
       } catch {
-        return [];
+        return EMPTY_USERS;
       }
     },
   });
 
-  const { data: businesses, isLoading: businessesLoading } = useQuery({
+  const { data: businesses = EMPTY_BUSINESSES } = useQuery<AdminBusiness[]>({
     queryKey: ['businesses', { light: true }],
     queryFn: async () => {
       try {
         const response = await apiClient.get('/businesses', { params: { light: 'true' } });
-        return response.data;
+        return Array.isArray(response.data) ? response.data : response.data?.data || [];
       } catch {
-        return [];
+        return EMPTY_BUSINESSES;
       }
     },
   });
 
-  const { data: bookings, isLoading: bookingsLoading } = useQuery({
+  const { data: bookings = EMPTY_BOOKINGS } = useQuery<AdminBooking[]>({
     queryKey: ['bookings'],
     queryFn: async () => {
       try {
         const response = await apiClient.get('/bookings');
-        return response.data;
+        return Array.isArray(response.data) ? response.data : response.data?.data || [];
       } catch {
-        return [];
+        return EMPTY_BOOKINGS;
       }
     },
   });
 
   // Fetch comprehensive dashboard stats from analytics endpoint
-  const { data: dashboardStatsResponse, isLoading: statsLoading } = useQuery({
+  const { data: dashboardStatsResponse = null } = useQuery<DashboardStats | null>({
     queryKey: ['dashboardStats'],
     queryFn: async () => {
       try {
         const response = await apiClient.get('/analytics/dashboard');
-        return response.data?.data || response.data;
+        return response.data?.data || response.data || null;
       } catch {
         return null;
       }
     },
   });
 
-  // Loading state check for initial skeleton
-  const isInitialLoad = (usersLoading || businessesLoading || bookingsLoading || statsLoading) && !dashboardStatsResponse;
+  const { data: analyticsPageResponse } = useQuery<AnalyticsPageResponse>({
+    queryKey: ['analytics-page', dateFrom, dateTo],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (dateFrom) params.set('dateFrom', dateFrom);
+      if (dateTo) params.set('dateTo', dateTo);
+      const query = params.toString();
+      const response = await apiClient.get(`/analytics/page${query ? `?${query}` : ''}`);
+      return response.data?.data || response.data || null;
+    },
+  });
 
   // Derive data from API response with fallbacks
   const stats = dashboardStatsResponse;
 
   // ─── Date-filtered raw data ────────────────────────────────────────
-  const allRawUsers = Array.isArray(users) ? users : [];
-  const allRawBookings = Array.isArray(bookings) ? bookings : [];
-  const allRawBusinesses = Array.isArray(businesses) ? businesses : [];
-
   const filteredUsers = useMemo(
-    () => filterByDateRange(allRawUsers, dateFrom, dateTo, 'createdAt' as any),
-    [allRawUsers, dateFrom, dateTo]
+    () => filterByDateRange(users, dateFrom, dateTo, 'createdAt'),
+    [users, dateFrom, dateTo]
   );
   const filteredBookings = useMemo(
-    () => filterByDateRange(allRawBookings, dateFrom, dateTo, 'createdAt' as any),
-    [allRawBookings, dateFrom, dateTo]
+    () => filterByDateRange(bookings, dateFrom, dateTo, 'createdAt'),
+    [bookings, dateFrom, dateTo]
   );
   const filteredBusinesses = useMemo(
-    () => filterByDateRange(allRawBusinesses, dateFrom, dateTo, 'createdAt' as any),
-    [allRawBusinesses, dateFrom, dateTo]
+    () => filterByDateRange(businesses, dateFrom, dateTo, 'createdAt'),
+    [businesses, dateFrom, dateTo]
   );
 
   const hasDateFilter = !!(dateFrom || dateTo);
@@ -112,8 +230,6 @@ export default function DashboardPage() {
     const d = new Date(monthKey + '-01');
     if (isNaN(d.getTime())) return true;
     if (dateFrom) {
-      const from = new Date(dateFrom);
-      from.setDate(1); // include the whole month of the from date
       if (d < new Date(dateFrom.slice(0, 7) + '-01')) return false;
     }
     if (dateTo) {
@@ -124,11 +240,12 @@ export default function DashboardPage() {
   };
 
   const rawBookingGrowth = stats?.bookingGrowth || [];
-  const bookingGrowthData = hasDateFilter ? rawBookingGrowth.filter((d: any) => monthInRange(d.monthKey || '')) : rawBookingGrowth;
-  const revenueData = stats?.dailyRevenue || [];
+  const bookingGrowthData = hasDateFilter ? rawBookingGrowth.filter((d) => monthInRange(d.monthKey || '')) : rawBookingGrowth;
+  const revenueData = analyticsPageResponse?.monthlyRevenue || [];
   const rawUserGrowth = stats?.userGrowth || [];
-  const userGrowthData = hasDateFilter ? rawUserGrowth.filter((d: any) => {
-    // userGrowth day field is "Mon YYYY" — try to extract monthKey
+  const userGrowthData = hasDateFilter ? rawUserGrowth.filter((d) => {
+    if (d.monthKey) return monthInRange(d.monthKey);
+    // Fallback for older API responses whose day field is "Mon YYYY".
     const parts = (d.day || '').split(' ');
     if (parts.length === 2) {
       const monthMap: Record<string, string> = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
@@ -140,10 +257,10 @@ export default function DashboardPage() {
   const trafficSources = stats?.trafficSources || [];
   const deviceData = stats?.deviceBreakdown?.length
     ? (() => {
-        const total = stats.deviceBreakdown.reduce((sum: number, d: any) => sum + (d.value || 0), 0);
+        const total = stats.deviceBreakdown.reduce((sum: number, d) => sum + (d.value || 0), 0);
         const iOSValue = stats.deviceBreakdown
-          .filter((d: any) => /iPhone|iPad|iPod/.test(d.name || ''))
-          .reduce((sum: number, d: any) => sum + (d.value || 0), 0);
+          .filter((d) => /iPhone|iPad|iPod/.test(d.name || ''))
+          .reduce((sum: number, d) => sum + (d.value || 0), 0);
         const androidValue = total - iOSValue;
         return [
           { name: 'ios', value: total > 0 ? Math.round((iOSValue / total) * 100) : 0, rawCount: iOSValue, color: '#B28B53' },
@@ -171,69 +288,54 @@ export default function DashboardPage() {
 
   const cityPerformance = stats?.cityPerformance?.length
     ? (() => {
-        // Group all Port Harcourt variants together (same city with different spellings)
+        // Group Port Harcourt variants while retaining numeric values until
+        // percentages have been calculated across every displayed city.
         const portHarcourtRegex = /port\s?harcourt|phc/i;
-        const portHarcourtEntries = stats.cityPerformance.filter((c: any) =>
+        const portHarcourtEntries = stats.cityPerformance.filter((c) =>
           portHarcourtRegex.test(c.name)
         );
-        const otherEntries = stats.cityPerformance.filter((c: any) =>
+        const otherEntries = stats.cityPerformance.filter((c) =>
           !portHarcourtRegex.test(c.name)
         );
-
-        // Combine all Port Harcourt entries into one by summing values (no generic type on reduce)
-        let phUsers = 0, phRegisteredUsers = 0, phBookings = 0, phRevenue = 0;
-        for (const c of portHarcourtEntries) {
-          phUsers += Number(c.users) || 0;
-          phRegisteredUsers += Number(c.registeredUsers) || 0;
-          phBookings += Number(c.bookings) || 0;
-          phRevenue += Number(c.revenue) || 0;
-        }
-
-        // Map other entries keeping their original names
-        const otherMapped = otherEntries.map((c: any) => ({
+        const combined: Array<{
+          name: string;
+          revenue: number;
+          activeUsers: number;
+          registeredUsers: number;
+          bookings: number;
+        }> = otherEntries.map((c) => ({
           name: c.name || 'Unknown',
-          revenue: c.revenue > 0 ? formatCurrency(c.revenue) : '₦0',
+          revenue: Number(c.revenue) || 0,
           activeUsers: Number(c.users) || 0,
           registeredUsers: Number(c.registeredUsers) || 0,
           bookings: Number(c.bookings) || 0,
-          percentage: 0, // Will be calculated below
         }));
 
-        // Build result: combined Port Harcourt + other entries
-        const result = [];
-
-        // Add combined Port Harcourt entry if there are any
-        if (phUsers > 0 || phRevenue > 0) {
-          result.push({
-            name: 'Port Harcourt',
-            revenue: phRevenue > 0 ? formatCurrency(phRevenue) : '₦0',
-            activeUsers: phUsers,
-            registeredUsers: phRegisteredUsers,
-            bookings: phBookings,
-            percentage: phRevenue > 0 ? Math.min(Math.round((phRevenue / (phRevenue + 1)) * 100), 100) : 0,
-          });
+        if (portHarcourtEntries.length > 0) {
+          const portHarcourt = portHarcourtEntries.reduce(
+            (total, c) => ({
+              revenue: total.revenue + (Number(c.revenue) || 0),
+              activeUsers: total.activeUsers + (Number(c.users) || 0),
+              registeredUsers: total.registeredUsers + (Number(c.registeredUsers) || 0),
+              bookings: total.bookings + (Number(c.bookings) || 0),
+            }),
+            { revenue: 0, activeUsers: 0, registeredUsers: 0, bookings: 0 },
+          );
+          combined.unshift({ name: 'Port Harcourt', ...portHarcourt });
         }
 
-        // Add other entries - calculate percentages based on total revenue
-        const totalRevenue = phRevenue;
-        for (const c of otherMapped) {
-          const revenue = Number(c.revenue) || 0;
-          const percentage = totalRevenue > 0 ? Math.min(Math.round((revenue / totalRevenue) * 100), 100) : 0;
-          result.push({
-            name: c.name,
-            revenue: revenue > 0 ? formatCurrency(revenue) : '₦0',
-            activeUsers: c.activeUsers,
-            registeredUsers: c.registeredUsers,
-            bookings: c.bookings,
-            percentage,
-          });
-        }
-
-        return result;
+        const totalRevenue = combined.reduce((sum, c) => sum + c.revenue, 0);
+        return combined.map((c) => ({
+          ...c,
+          formattedRevenue: formatCurrency(c.revenue),
+          percentage: totalRevenue > 0
+            ? Math.min(Math.round((c.revenue / totalRevenue) * 100), 100)
+            : 0,
+        }));
       })()
     : [];
   const disputeItems = stats?.recentDisputes?.length
-    ? stats.recentDisputes.slice(0, 2).map((d: any) => ({
+    ? stats.recentDisputes.slice(0, 2).map((d) => ({
         id: `#DSP-${d.id?.slice(0, 4) || '0000'}`,
         title: d.reason || 'Dispute report',
         time: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : 'Recently',
@@ -243,20 +345,20 @@ export default function DashboardPage() {
 
   // ─── Derive sparkline data from real API data (last 7 points) ───
   const usersSparkline = userGrowthData.length > 0
-    ? userGrowthData.slice(-7).map((d: any) => ({ value: d.users || 0 }))
+    ? userGrowthData.slice(-7).map((d) => ({ value: d.users || 0 }))
     : [];
   const bookingsSparkline = bookingGrowthData.length > 0
-    ? bookingGrowthData.slice(-7).map((d: any) => ({ value: d.bookings || 0 }))
+    ? bookingGrowthData.slice(-7).map((d) => ({ value: d.bookings || 0 }))
     : [];
   const revenueSparkline = revenueData.length > 0
-    ? revenueData.slice(-7).map((d: any) => ({ value: d.amount || 0 }))
+    ? revenueData.slice(-7).map((d: { revenue?: number }) => ({ value: d.revenue || 0 }))
     : [];
 
   // ─── KPI computations (must come before funnel which references them) ───
   const totalUsers = Math.max(0, filteredUsers.length - (hasDateFilter ? 0 : 1));
   const totalBookings = filteredBookings.length;
-  const completedBookings = filteredBookings.filter((b: any) => b.status?.toLowerCase() === 'completed').length;
-  const totalRevenue = filteredBookings.reduce((sum: number, b: any) => sum + (parseFloat(b.servicePrice || b.totalAmount || b.amount || '0') || 0), 0);
+  const completedBookings = filteredBookings.filter((b) => b.status?.toLowerCase() === 'completed').length;
+  const financialSummary = analyticsPageResponse?.summary || {};
 
   // New users count — when date filter is active, count users in that range; otherwise use API data
   const newUsersCount = hasDateFilter
@@ -264,23 +366,19 @@ export default function DashboardPage() {
     : (stats?.funnel?.newUsers ?? 0);
 
   // Role-based user counts (from date-filtered users)
-  const clientCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'client').length;
-  const adminCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'admin').length;
-  const marketerCount = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'marketer').length;
-  const superAdminCount = Math.max(0, filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'super_admin').length - (hasDateFilter ? 0 : 1));
+  const clientCount = filteredUsers.filter((u) => u.role?.toLowerCase() === 'client').length;
+  const adminCount = filteredUsers.filter((u) => u.role?.toLowerCase() === 'admin').length;
+  const marketerCount = filteredUsers.filter((u) => u.role?.toLowerCase() === 'marketer').length;
+  const superAdminCount = Math.max(0, filteredUsers.filter((u) => u.role?.toLowerCase() === 'super_admin').length - (hasDateFilter ? 0 : 1));
 
   // Business completion counts (from date-filtered businesses)
-  const businessUsers = filteredUsers.filter((u: any) => u.role?.toLowerCase() === 'business');
-  const businessOwnerIds = new Set(filteredBusinesses.map((b: any) => b.ownerId));
-  const incompleteBusinessUsers = businessUsers.filter((u: any) => !businessOwnerIds.has(u.id));
-  const completeCount = filteredBusinesses.filter((b: any) => !b._isIncompleteProfile && !b.id?.startsWith?.('user_')).length;
-  const incompleteCount = filteredBusinesses.filter((b: any) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
+  const businessUsers = filteredUsers.filter((u) => u.role?.toLowerCase() === 'business');
+  const businessOwnerIds = new Set(filteredBusinesses.map((b) => b.ownerId));
+  const incompleteBusinessUsers = businessUsers.filter((u) => !businessOwnerIds.has(u.id));
+  const completeCount = filteredBusinesses.filter((b) => !b._isIncompleteProfile && !b.id?.startsWith?.('user_')).length;
+  const incompleteCount = filteredBusinesses.filter((b) => b._isIncompleteProfile || b.id?.startsWith?.('user_')).length + incompleteBusinessUsers.length;
 
   // Build conversion funnel — use filtered data when date filter is active
-  const funnelTotalUsers = hasDateFilter ? totalUsers - 1 : (stats?.funnel?.totalUsers ?? totalUsers - 1);
-  const funnelTotalBookings = hasDateFilter ? totalBookings : (stats?.funnel?.totalBookings ?? totalBookings);
-  const funnelCompletedBookings = hasDateFilter ? completedBookings : (stats?.funnel?.completedBookings ?? completedBookings);
-
   const funnelData = stats?.funnel
     ? [
         { label: 'Total Users', value: stats.funnel.totalUsers, icon: '\ud83d\udc65', color: '#B28B53', conversionFromPrev: null, dropPercent: null },
@@ -304,7 +402,7 @@ export default function DashboardPage() {
         : [];
 
   // Build conversion growth from booking growth data
-  const conversionGrowthData = bookingGrowthData.map((d: any) => ({
+  const conversionGrowthData = bookingGrowthData.map((d) => ({
     month: d.month,
     rate: d.bookings > 0 ? Math.round((d.completed / d.bookings) * 1000) / 10 : 0,
   }));
@@ -313,7 +411,7 @@ export default function DashboardPage() {
   const serviceIcons = [Scissors, Smile, Paintbrush, Scissors, Smile];
   const serviceLabels = ['High Demand', 'Steady Growth', 'Trending', 'Popular', 'Growing'];
   const topServices = stats?.topServices?.length
-    ? stats.topServices.slice(0, 3).map((s: any, i: number) => ({
+    ? stats.topServices.slice(0, 3).map((s, i: number) => ({
         name: s.name,
         count: s.count,
         growth: s.growth || '0%',
@@ -326,12 +424,18 @@ export default function DashboardPage() {
   const usersTrend = stats?.trends?.usersGrowth || { value: '0%', isPositive: true };
   const bookingsTrend = stats?.trends?.bookingsGrowth || { value: '0%', isPositive: true };
 
-  // Revenue data from API
-  const revenueTotal = stats?.revenue?.total || 0;
-  const revenuePlatformEarnings = stats?.revenue?.platformEarnings || 0;
-  const revenueCompletedPayouts = stats?.revenue?.completedPayouts || 0;
-  const revenuePendingPayouts = stats?.revenue?.pendingPayouts || 0;
-  const revenueTotalPayouts = revenueCompletedPayouts + revenuePendingPayouts;
+  // Date-aware financial metrics. Booking value is not treated as collected cash.
+  const revenueTotal = Number(financialSummary.totalRevenue || 0);
+  const revenueGrossBookingValue = Number(financialSummary.grossBookingValue || 0);
+  const revenueRecordedPayment = Number(financialSummary.totalRecordedPayment || 0);
+  const revenueGatewayCash = Number(financialSummary.platformCollectedCash || 0);
+  const revenueDirectCash = Number(financialSummary.directCollectedCash || 0);
+  const revenueOutstanding = Number(financialSummary.outstandingBalance || 0);
+  const revenuePlatformEarnings = Number(financialSummary.platformFees || 0);
+  const revenueFeeDebt = Number(financialSummary.feeDebtBalance || 0);
+  const revenuePendingRefunds = Number(financialSummary.pendingGatewayRefunds || 0);
+  const revenueRefunds = Number(financialSummary.totalRefunds || 0);
+  const revenueCompletedPayouts = Number(financialSummary.businessWalletPayouts || 0);
 
   // Dispute metrics from API
   const disputeMetrics = stats?.disputeMetrics || { total: 0, resolved: 0, pending: 0, resolutionRate: 0 };
@@ -380,8 +484,19 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportTotalRevenue = () => {
-    const rev = hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue);
-    downloadCSV('total-revenue', ['Metric', 'Value'], [['Total Revenue', `\u20a6${rev.toLocaleString()}`]]);
+    downloadCSV('customer-cash', ['Metric', 'Amount'], [
+      ['Gross Booking Value', revenueGrossBookingValue],
+      ['Recorded Customer Payment', revenueRecordedPayment],
+      ['Net Customer Cash', revenueTotal],
+      ['Net Gateway Cash', revenueGatewayCash],
+      ['Net Direct Cash', revenueDirectCash],
+      ['Total Refunds', revenueRefunds],
+      ['Outstanding Balance', revenueOutstanding],
+      ['Settled Platform Fees', revenuePlatformEarnings],
+      ['Current Business Fee Debt', revenueFeeDebt],
+      ['Pending Gateway Refunds', revenuePendingRefunds],
+      ['Net Business Wallet Credits', revenueCompletedPayouts],
+    ]);
     setExportDropdownOpen(false);
   };
   const exportNewUsers = () => {
@@ -389,62 +504,74 @@ export default function DashboardPage() {
     setExportDropdownOpen(false);
   };
   const exportBookingGrowth = () => {
-    downloadCSV('booking-growth', ['Month', 'Bookings', 'Completed'], bookingGrowthData.map((d: any) => [d.month, d.bookings, d.completed]));
+    downloadCSV('booking-growth', ['Month', 'Bookings', 'Completed'], bookingGrowthData.map((d) => [d.month, d.bookings, d.completed]));
     setExportDropdownOpen(false);
   };
   const exportConversionGrowth = () => {
-    downloadCSV('conversion-growth', ['Month', 'Rate (%)'], conversionGrowthData.map((d: any) => [d.month, d.rate]));
+    downloadCSV('conversion-growth', ['Month', 'Rate (%)'], conversionGrowthData.map((d) => [d.month, d.rate]));
     setExportDropdownOpen(false);
   };
   const exportUserGrowth = () => {
-    downloadCSV('user-growth', ['Month', 'Users'], userGrowthData.map((d: any) => [d.day || d.month, d.users]));
+    downloadCSV('user-growth', ['Month', 'Users'], userGrowthData.map((d) => [d.day || d.month, d.users]));
     setExportDropdownOpen(false);
   };
   const exportTrafficSources = () => {
-    downloadCSV('traffic-sources', ['Source', 'Percentage'], trafficSources.map((t: any) => [t.name, `${t.percentage}%`]));
+    downloadCSV('traffic-sources', ['Source', 'Percentage'], trafficSources.map((t) => [t.name, `${t.percentage}%`]));
     setExportDropdownOpen(false);
   };
   const exportRevenueOverview = () => {
-    const revTotal = hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue);
     const rows: (string | number)[][] = [
-      ['Total Volume', revTotal],
-      ['Platform Earnings (10%)', revenuePlatformEarnings],
-      ['Completed Payouts', revenueCompletedPayouts],
-      ['Pending Payouts', revenuePendingPayouts],
-      ['Total Payouts', revenueTotalPayouts],
-      ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
+      ['Gross Booking Value', revenueGrossBookingValue],
+      ['Recorded Customer Payment', revenueRecordedPayment],
+      ['Net Customer Cash', revenueTotal],
+      ['Net Gateway Cash', revenueGatewayCash],
+      ['Net Direct Cash', revenueDirectCash],
+      ['Total Refunds', revenueRefunds],
+      ['Outstanding Balance', revenueOutstanding],
+      ['Settled Platform Fees', revenuePlatformEarnings],
+      ['Current Business Fee Debt', revenueFeeDebt],
+      ['Pending Gateway Refunds', revenuePendingRefunds],
+      ['Net Business Wallet Credits', revenueCompletedPayouts],
+      ...revenueData.map((point) => [`${point.month} recorded payment`, point.recordedPayments] as (string | number)[]),
+      ...revenueData.map((point) => [`${point.month} net customer cash`, point.revenue] as (string | number)[]),
     ];
-    downloadCSV('revenue-overview', ['Metric', 'Amount'], rows);
+    downloadCSV('cash-and-settlement-overview', ['Metric', 'Amount'], rows);
     setExportDropdownOpen(false);
   };
   const exportTopServices = () => {
-    downloadCSV('top-services', ['Service', 'Count', 'Growth'], topServices.map((s: any) => [s.name, s.count, s.growth]));
+    downloadCSV('top-services', ['Service', 'Count', 'Growth'], topServices.map((s) => [s.name, s.count, s.growth]));
     setExportDropdownOpen(false);
   };
   const exportDeviceBreakdown = () => {
-    downloadCSV('device-breakdown', ['Device', 'Count'], deviceData.map((d: any) => [d.name, d.value]));
+    downloadCSV('device-breakdown', ['Device', 'Count'], deviceData.map((d) => [d.name, d.value]));
     setExportDropdownOpen(false);
   };
   const exportConversionFunnel = () => {
-    downloadCSV('conversion-funnel', ['Stage', 'Value', 'Conversion %'], funnelData.map((f: any) => [f.label, f.value, f.conversionFromPrev ?? '']));
+    downloadCSV('conversion-funnel', ['Stage', 'Value', 'Conversion %'], funnelData.map((f) => [f.label, f.value, f.conversionFromPrev ?? '']));
     setExportDropdownOpen(false);
   };
   const exportTopCities = () => {
-    downloadCSV('top-cities', ['City', 'Users', 'Revenue'], (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, c.revenue ? `\u20a6${c.revenue.toLocaleString()}` : '\u20a60']));
+    downloadCSV(
+      'top-cities',
+      ['City', 'Active Users', 'Net Recorded Customer Payment'],
+      cityPerformance.map((c) => [c.name, c.activeUsers, c.revenue]),
+    );
     setExportDropdownOpen(false);
   };
   const exportDisputes = () => {
-    downloadCSV('disputes', ['ID', 'Reason', 'Status', 'Date'], (stats?.recentDisputes || []).map((d: any) => [
+    downloadCSV('disputes', ['ID', 'Reason', 'Status', 'Date'], (stats?.recentDisputes || []).map((d) => [
       d.id?.slice(0, 8) || '', d.reason || '', d.status || '', d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '',
     ]));
     setExportDropdownOpen(false);
   };
   const exportActiveBookings = () => {
-    const rows = activeBookings.map((b: any) => [
+    const rows = activeBookings.map((b) => [
       b.id || '', b.clientName || '', b.businessName || '', b.serviceName || '',
-      `\u20a6${(b.servicePrice || 0).toLocaleString()}`, b.status || '', b.paymentStatus || '', b.date || '',
+      String(getBookingPaymentView(b).bookingValue), String(getBookingPaymentView(b).upfrontAmount),
+      String(getBookingPaymentView(b).totalRecordedPayment), String(getBookingPaymentView(b).outstandingAmount),
+      b.status || '', b.paymentStatus || '', b.date || '',
     ]);
-    downloadCSV('active-booking-details', ['Booking ID', 'Client', 'Vendor', 'Service', 'Amount', 'Status', 'Payment', 'Date'], rows);
+    downloadCSV('active-booking-details', ['Booking ID', 'Client', 'Vendor', 'Service', 'Booking Value', 'Upfront', 'Recorded Payment', 'Outstanding', 'Status', 'Payment', 'Date'], rows);
     setExportDropdownOpen(false);
   };
 
@@ -454,25 +581,41 @@ export default function DashboardPage() {
     sections.push({ title: 'KPI Summary', headers: ['Metric', 'Value'], rows: [
       ['Total Users', totalUsers], ['Clients', clientCount], ['Businesses (Complete)', completeCount],
       ['Businesses (Incomplete)', incompleteCount], ['Total Bookings', totalBookings],
-      ['Completed Bookings', completedBookings], ['Total Revenue', hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue)], ['New Users', newUsersCount],
+      ['Completed Bookings', completedBookings], ['Gross Booking Value', revenueGrossBookingValue],
+      ['Recorded Customer Payment', revenueRecordedPayment], ['Net Customer Cash', revenueTotal],
+      ['Net Gateway Cash', revenueGatewayCash], ['Net Direct Cash', revenueDirectCash],
+      ['Outstanding Balance', revenueOutstanding], ['Settled Platform Fees', revenuePlatformEarnings],
+      ['Current Business Fee Debt', revenueFeeDebt], ['Pending Gateway Refunds', revenuePendingRefunds],
+      ['Net Business Wallet Credits', revenueCompletedPayouts], ['New Users', newUsersCount],
     ]});
-    sections.push({ title: 'Booking Growth', headers: ['Month', 'Bookings', 'Completed'], rows: bookingGrowthData.map((d: any) => [d.month, d.bookings, d.completed]) });
-    sections.push({ title: 'Revenue Overview', headers: ['Metric', 'Amount'], rows: [
-      ['Total Volume', hasDateFilter ? totalRevenue : (revenueTotal > 0 ? revenueTotal : totalRevenue)],
-      ['Platform Earnings (10%)', revenuePlatformEarnings],
-      ['Completed Payouts', revenueCompletedPayouts],
-      ['Pending Payouts', revenuePendingPayouts],
-      ['Total Payouts', revenueTotalPayouts],
-      ...(revenueData || []).map((d: any) => [d.day, d.amount] as (string | number)[]),
+    sections.push({ title: 'Booking Growth', headers: ['Month', 'Bookings', 'Completed'], rows: bookingGrowthData.map((d) => [d.month, d.bookings, d.completed]) });
+    sections.push({ title: 'Cash & Settlement Overview', headers: ['Metric', 'Amount'], rows: [
+      ['Gross Booking Value', revenueGrossBookingValue],
+      ['Recorded Customer Payment', revenueRecordedPayment],
+      ['Net Customer Cash', revenueTotal],
+      ['Net Gateway Cash', revenueGatewayCash],
+      ['Net Direct Cash', revenueDirectCash],
+      ['Total Refunds', revenueRefunds],
+      ['Outstanding Balance', revenueOutstanding],
+      ['Settled Platform Fees', revenuePlatformEarnings],
+      ['Current Business Fee Debt', revenueFeeDebt],
+      ['Pending Gateway Refunds', revenuePendingRefunds],
+      ['Net Business Wallet Credits', revenueCompletedPayouts],
+      ...revenueData.map((point) => [`${point.month} recorded payment`, point.recordedPayments] as (string | number)[]),
+      ...revenueData.map((point) => [`${point.month} net customer cash`, point.revenue] as (string | number)[]),
     ]});
-    sections.push({ title: 'User Growth & Acquisition', headers: ['Month', 'Users'], rows: userGrowthData.map((d: any) => [d.day || d.month, d.users]) });
-    sections.push({ title: 'Top Services', headers: ['Service', 'Count', 'Growth'], rows: topServices.map((s: any) => [s.name, s.count, s.growth]) });
-    sections.push({ title: 'Device Breakdown', headers: ['Device', 'Count'], rows: deviceData.map((d: any) => [d.name, d.value]) });
-    sections.push({ title: 'Conversion Funnel Analytics', headers: ['Stage', 'Value', 'Conversion %'], rows: funnelData.map((f: any) => [f.label, f.value, f.conversionFromPrev ?? '']) });
-    sections.push({ title: 'Top Cities Performance', headers: ['City', 'Users', 'Revenue'], rows: (stats?.cityPerformance || []).map((c: any) => [c.name, c.users, c.revenue ? `\u20a6${c.revenue.toLocaleString()}` : '\u20a60']) });
-    sections.push({ title: 'Dispute & Resolution Center', headers: ['ID', 'Reason', 'Status', 'Date'], rows: (stats?.recentDisputes || []).map((d: any) => [d.id?.slice(0, 8) || '', d.reason || '', d.status || '', d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '']) });
-    sections.push({ title: 'Conversion Growth', headers: ['Month', 'Rate (%)'], rows: conversionGrowthData.map((d: any) => [d.month, d.rate]) });
-    sections.push({ title: 'Traffic Sources', headers: ['Source', 'Percentage'], rows: trafficSources.map((t: any) => [t.name, `${t.percentage}%`]) });
+    sections.push({ title: 'User Growth & Acquisition', headers: ['Month', 'Users'], rows: userGrowthData.map((d) => [d.day || d.month, d.users]) });
+    sections.push({ title: 'Top Services', headers: ['Service', 'Count', 'Growth'], rows: topServices.map((s) => [s.name, s.count, s.growth]) });
+    sections.push({ title: 'Device Breakdown', headers: ['Device', 'Count'], rows: deviceData.map((d) => [d.name, d.value]) });
+    sections.push({ title: 'Conversion Funnel Analytics', headers: ['Stage', 'Value', 'Conversion %'], rows: funnelData.map((f) => [f.label, f.value, f.conversionFromPrev ?? '']) });
+    sections.push({
+      title: 'Top Cities Performance',
+      headers: ['City', 'Active Users', 'Net Recorded Customer Payment'],
+      rows: cityPerformance.map((c) => [c.name, c.activeUsers, c.revenue]),
+    });
+    sections.push({ title: 'Dispute & Resolution Center', headers: ['ID', 'Reason', 'Status', 'Date'], rows: (stats?.recentDisputes || []).map((d) => [d.id?.slice(0, 8) || '', d.reason || '', d.status || '', d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '']) });
+    sections.push({ title: 'Conversion Growth', headers: ['Month', 'Rate (%)'], rows: conversionGrowthData.map((d) => [d.month, d.rate]) });
+    sections.push({ title: 'Traffic Sources', headers: ['Source', 'Percentage'], rows: trafficSources.map((t) => [t.name, `${t.percentage}%`]) });
     downloadMultiSectionCSV('dashboard-summary', sections);
     setExportDropdownOpen(false);
   };
@@ -487,13 +630,13 @@ export default function DashboardPage() {
     { label: 'Businesses (Incomplete)', onClick: exportBusinessesIncomplete },
     { label: 'Total Bookings', onClick: exportTotalBookings },
     { label: 'Completed Bookings', onClick: exportCompletedBookings },
-    { label: 'Total Revenue', onClick: exportTotalRevenue },
+    { label: 'Customer Cash & Settlement', onClick: exportTotalRevenue },
     { label: 'New Users', onClick: exportNewUsers },
     { label: 'Booking Growth', onClick: exportBookingGrowth },
     { label: 'Conversion Growth', onClick: exportConversionGrowth },
     { label: 'User Growth & Acquisition', onClick: exportUserGrowth },
     { label: 'Traffic Sources', onClick: exportTrafficSources },
-    { label: 'Revenue Overview', onClick: exportRevenueOverview },
+    { label: 'Cash & Settlement Overview', onClick: exportRevenueOverview },
     { label: 'Top Services', onClick: exportTopServices },
     { label: 'Device Breakdown', onClick: exportDeviceBreakdown },
     { label: 'Conversion Funnel Analytics', onClick: exportConversionFunnel },
@@ -604,7 +747,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Row 1b: Business Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6">
         <StatsCard
           title="Total Bookings"
           value={totalBookings.toLocaleString()}
@@ -620,8 +763,15 @@ export default function DashboardPage() {
           sparklineData={bookingsSparkline}
         />
         <StatsCard
-          title="Total Revenue"
-          value={hasDateFilter ? (totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60') : (revenueTotal > 0 ? formatRevenue(revenueTotal) : totalRevenue > 0 ? formatRevenue(totalRevenue) : '\u20a60')}
+          title="Gross Booking Value"
+          value={formatRevenue(revenueGrossBookingValue)}
+          icon={DollarSign}
+          trend={{ value: '0%', isPositive: true, label: 'booking-date value' }}
+          sparklineData={bookingsSparkline}
+        />
+        <StatsCard
+          title="Net Customer Cash"
+          value={formatRevenue(revenueTotal)}
           icon={DollarSign}
           trend={{ value: '0%', isPositive: true, label: 'vs last month' }}
           sparklineData={revenueSparkline}
@@ -744,7 +894,7 @@ export default function DashboardPage() {
             <ChevronRight className="w-4 h-4 text-[#5f5e5e]" />
           </div>
           <div className="space-y-5">
-            {trafficSources.map((source: any) => (
+            {trafficSources.map((source) => (
               <div key={source.name} className="space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="font-bold text-[#0b1c30]">{source.name}</span>
@@ -763,7 +913,7 @@ export default function DashboardPage() {
             <p className="text-[10px] text-[#5f5e5e] flex items-center gap-1">
               <TrendingUp className="w-3 h-3 text-[#10b981]" />
               {stats?.trafficSources?.length
-                ? `${stats.trafficSources.reduce((sum: number, s: any) => sum + (s.percentage || 0), 0)}% from tracked sources`
+                ? `${stats.trafficSources.reduce((sum: number, s) => sum + (s.percentage || 0), 0)}% from tracked sources`
                 : 'Tracking traffic sources across all sites'}
             </p>
           </div>
@@ -778,57 +928,64 @@ export default function DashboardPage() {
           <div className="px-7 pt-7 pb-4">
             <div className="flex justify-between items-start">
               <div>
-                <h4 className="text-sm font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Revenue Overview</h4>
-                <p className="text-[11px] text-[#5f5e5e] mt-1">Financial performance and transaction volume</p>
+                <h4 className="text-sm font-bold text-[#0b1c30]" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>Cash & Settlement Overview</h4>
+                <p className="text-[11px] text-[#5f5e5e] mt-1">Customer cash, outstanding balances, fees, and actual wallet credits</p>
               </div>
               <div className="flex gap-5">
                 <div className="text-right">
-                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Total Volume</p>
-                  <p className="text-xl font-bold text-[#0b1c30] mt-0.5">{formatCurrency(revenueTotal)}</p>
+                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Recorded Payment</p>
+                  <p className="text-xl font-bold text-[#0b1c30] mt-0.5">{formatCurrency(revenueRecordedPayment)}</p>
                 </div>
                 <div className="w-px bg-[#d2c4b5]/20" />
                 <div className="text-right">
-                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Earnings (10%)</p>
+                  <p className="text-[9px] text-[#807568] uppercase font-bold tracking-wider">Settled Fees</p>
                   <p className="text-xl font-bold text-[#B28B53] mt-0.5">{formatCurrency(revenuePlatformEarnings)}</p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Financial Stats - 2x2 Grid */}
           <div className="px-7 pb-7">
             <div className="grid grid-cols-2 gap-4">
               <div className="p-4 bg-[#795825]/5 rounded-xl border border-[#795825]/10">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 rounded-full bg-[#795825]" />
-                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Beautcia Earnings (10%)</p>
-                </div>
-                <p className="text-xl font-bold text-[#795825]">{formatCurrency(revenuePlatformEarnings)}</p>
-                <p className="text-[10px] text-[#10b981] mt-1 font-medium">Platform revenue</p>
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Net Customer Cash</p>
+                <p className="text-xl font-bold text-[#795825] mt-1">{formatCurrency(revenueTotal)}</p>
+                <p className="text-[10px] text-[#5f5e5e] mt-1">Gateway + direct cash minus refunds</p>
               </div>
               <div className="p-4 bg-[#10b981]/5 rounded-xl border border-[#10b981]/10">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 rounded-full bg-[#10b981]" />
-                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Completed Payouts</p>
-                </div>
-                <p className="text-xl font-bold text-[#0b1c30]">{formatCurrency(revenueCompletedPayouts)}</p>
-                <p className="text-[10px] text-[#10b981] mt-1 font-medium">Paid to vendors</p>
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Net Wallet Credits</p>
+                <p className="text-xl font-bold text-[#0b1c30] mt-1">{formatCurrency(revenueCompletedPayouts)}</p>
+                <p className="text-[10px] text-[#5f5e5e] mt-1">Actual credits minus reversals</p>
               </div>
               <div className="p-4 bg-[#eff4ff] rounded-xl border border-[#d2c4b5]/10">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 rounded-full bg-[#B28B53]" />
-                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Total Payouts</p>
-                </div>
-                <p className="text-xl font-bold text-[#0b1c30]">{formatCurrency(revenueTotalPayouts)}</p>
-                <p className="text-[10px] text-[#807568] mt-1 font-medium">Completed + pending</p>
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Net Gateway Cash</p>
+                <p className="text-xl font-bold text-[#0b1c30] mt-1">{formatCurrency(revenueGatewayCash)}</p>
+                <p className="text-[10px] text-[#807568] mt-1">Collected by the platform</p>
+              </div>
+              <div className="p-4 bg-[#eff4ff] rounded-xl border border-[#d2c4b5]/10">
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Net Direct Cash</p>
+                <p className="text-xl font-bold text-[#0b1c30] mt-1">{formatCurrency(revenueDirectCash)}</p>
+                <p className="text-[10px] text-[#807568] mt-1">Collected directly by businesses</p>
               </div>
               <div className="p-4 bg-[#f59e0b]/5 rounded-xl border border-[#f59e0b]/10">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-                  <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Pending Payouts</p>
-                </div>
-                <p className="text-xl font-bold text-[#f59e0b]">{formatCurrency(revenuePendingPayouts)}</p>
-                <p className="text-[10px] text-[#f59e0b] mt-1 font-medium">Awaiting process</p>
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Outstanding Balance</p>
+                <p className="text-xl font-bold text-[#f59e0b] mt-1">{formatCurrency(revenueOutstanding)}</p>
+                <p className="text-[10px] text-[#807568] mt-1">Active installment balances</p>
+              </div>
+              <div className="p-4 bg-red-50 rounded-xl border border-red-100">
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Current Fee Debt</p>
+                <p className="text-xl font-bold text-red-600 mt-1">{formatCurrency(revenueFeeDebt)}</p>
+                <p className="text-[10px] text-[#807568] mt-1">Offsets future wallet credits</p>
+              </div>
+              <div className="p-4 bg-[#f59e0b]/5 rounded-xl border border-[#f59e0b]/10">
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Pending Gateway Refunds</p>
+                <p className="text-xl font-bold text-[#f59e0b] mt-1">{formatCurrency(revenuePendingRefunds)}</p>
+                <p className="text-[10px] text-[#807568] mt-1">Current provider obligations</p>
+              </div>
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                <p className="text-[10px] text-[#807568] uppercase font-bold tracking-wider">Total Refunds</p>
+                <p className="text-xl font-bold text-[#0b1c30] mt-1">{formatCurrency(revenueRefunds)}</p>
+                <p className="text-[10px] text-[#807568] mt-1">Completed gateway + direct refunds</p>
               </div>
             </div>
           </div>
@@ -841,7 +998,7 @@ export default function DashboardPage() {
             <TrendingUp className="w-4 h-4 text-[#5f5e5e]" />
           </div>
           <div className="space-y-3">
-            {topServices.map((service: any, i: number) => (
+            {topServices.map((service, i: number) => (
               <div key={service.name} className={cn('flex items-center justify-between p-3 rounded-lg', i === 0 ? 'bg-[#eff4ff]' : 'border border-[#d2c4b5]/10')}>
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded bg-[#795825]/10 flex items-center justify-center">
@@ -882,7 +1039,7 @@ export default function DashboardPage() {
                   startAngle={90}
                   endAngle={-270}
                 >
-                  {deviceData.map((entry: any, index: number) => (
+                  {deviceData.map((entry, index: number) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
@@ -896,7 +1053,7 @@ export default function DashboardPage() {
           </div>
           {deviceData.length > 0 && (
           <div className="mt-4 space-y-2">
-            {deviceData.map((d: any) => (
+            {deviceData.map((d) => (
               <div key={d.name} className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} />
@@ -1022,18 +1179,18 @@ export default function DashboardPage() {
           <div className="flex justify-between items-center mb-6">
             <div>
               <h4 className="text-xs font-semibold text-[#0b1c30] uppercase">Top Cities Performance</h4>
-              <p className="text-[10px] text-[#5f5e5e]">Regional booking distribution and revenue density</p>
+              <p className="text-[10px] text-[#5f5e5e]">Regional booking distribution and net recorded customer payment</p>
             </div>
             <div />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             {cityPerformance.length === 0 ? (
               <p className="col-span-full text-center text-xs text-[#807568] py-6">No city data available yet. City data will appear once users set their location.</p>
-            ) : cityPerformance.map((city: any) => (
+            ) : cityPerformance.map((city) => (
               <div key={city.name} className="space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="font-bold text-[#0b1c30]">{city.name}</span>
-                  <span className="text-[#5f5e5e]">{city.revenue}</span>
+                  <span className="text-[#5f5e5e]">{city.formattedRevenue}</span>
                 </div>
                 <div className="h-1.5 w-full bg-[#e5eeff] rounded-full overflow-hidden">
                   <div
@@ -1074,7 +1231,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="space-y-3 flex-1">
-            {disputeItems.map((dispute: any) => (
+            {disputeItems.map((dispute) => (
               <div key={dispute.id} className="group p-4 border border-[#d2c4b5]/10 rounded-xl hover:border-[#B28B53]/40 hover:bg-[#B28B53]/5 transition-all cursor-pointer">
                 <div className="flex justify-between items-start mb-2">
                   <div className="flex items-center gap-2">
@@ -1124,14 +1281,12 @@ export default function DashboardPage() {
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Calendar className="w-12 h-12 text-[#d2c4b5] mb-3" />
               <p className="text-sm font-bold text-[#0b1c30]">No Active Bookings</p>
-              <p className="text-xs text-[#5f5e5e] mt-1">There are no confirmed or in-progress bookings at the moment.</p>
+              <p className="text-xs text-[#5f5e5e] mt-1">There are no active bookings or outstanding installment balances at the moment.</p>
             </div>
           ) : (
             <div className="space-y-4">
-              {activeBookings.slice(0, 3).map((booking: any) => {
-                const servicePrice = parseFloat(booking.servicePrice || '0');
-                const platformFee = servicePrice * 0.10;
-                const netPayout = servicePrice - platformFee;
+              {activeBookings.slice(0, 3).map((booking) => {
+                const payment = getBookingPaymentView(booking);
                 return (
                   <div key={booking.id} className="border border-[#d2c4b5]/10 rounded-xl p-4 hover:border-[#B28B53]/30 transition-all">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1152,21 +1307,27 @@ export default function DashboardPage() {
                         </div>
                         <div className="bg-[#eff4ff] p-3 rounded-lg space-y-2">
                           <div className="flex justify-between items-center">
-                            <p className="text-xs text-[#5f5e5e]">Service Amount</p>
-                            <p className="text-sm font-bold text-[#0b1c30]">{formatCurrency(servicePrice)}</p>
+                            <p className="text-xs text-[#5f5e5e]">Booking Value</p>
+                            <p className="text-sm font-bold text-[#0b1c30]">{formatCurrency(payment.bookingValue)}</p>
                           </div>
                           <div className="flex justify-between items-center pt-1 border-t border-[#d2c4b5]/10">
-                            <p className="text-xs text-[#795825] font-medium">Platform Fee (10%)</p>
-                            <p className="text-xs text-[#795825]">{formatCurrency(platformFee)}</p>
+                            <p className="text-xs text-[#795825] font-medium">
+                              Full Platform Fee ({payment.platformFeeRate}%){!payment.hasRecordedFee && ' · Estimated'}
+                            </p>
+                            <p className="text-xs text-[#795825]">{formatCurrency(payment.platformFeeAmount)}</p>
                           </div>
                           <div className="flex justify-between items-center pt-1 border-t border-[#d2c4b5]/20">
-                            <p className="text-xs font-bold text-[#0b1c30]">Net Payout</p>
-                            <p className="text-sm font-bold text-[#0b1c30]">{formatCurrency(netPayout)}</p>
+                            <p className="text-xs font-bold text-[#0b1c30]">
+                              Actual Wallet Credit
+                            </p>
+                            <p className="text-sm font-bold text-[#0b1c30]">{payment.actualWalletCredit == null ? 'Not credited' : formatCurrency(payment.actualWalletCredit)}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1">
-                          <span className={`w-2 h-2 rounded-full ${booking.paymentStatus === 'paid' ? 'bg-[#10b981]' : 'bg-[#f59e0b]'}`} />
-                          <span className="text-[10px] text-[#5f5e5e]">Payment: {booking.paymentStatus || 'pending'}</span>
+                        <div className="grid grid-cols-2 gap-2 text-[10px]">
+                          <div className="rounded-lg bg-white p-2"><p className="text-[#807568]">Upfront</p><p className="font-bold text-[#0b1c30]">{formatCurrency(payment.upfrontAmount)}</p></div>
+                          <div className="rounded-lg bg-white p-2"><p className="text-[#807568]">Recorded</p><p className="font-bold text-[#0b1c30]">{formatCurrency(payment.totalRecordedPayment)}</p></div>
+                          <div className="rounded-lg bg-white p-2"><p className="text-[#807568]">Outstanding</p><p className="font-bold text-[#0b1c30]">{formatCurrency(payment.outstandingAmount)}</p></div>
+                          <div className="rounded-lg bg-white p-2"><p className="text-[#807568]">Payment</p><p className="font-bold text-[#0b1c30]">{booking.paymentStatus || 'pending'}</p></div>
                         </div>
                       </div>
                       {/* Right: Client & Vendor */}

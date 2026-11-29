@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -31,10 +31,12 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+type RetriableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+
 apiClient.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const config = error.config as any;
+  async (error: AxiosError) => {
+    const config = error.config as RetriableRequestConfig | undefined;
     const method = (config?.method || 'get').toLowerCase();
     const status = error.response?.status;
     const retriable =
@@ -44,7 +46,7 @@ apiClient.interceptors.response.use(
         error.code === 'ERR_NETWORK' ||
         !status ||
         status >= 500);
-    if (retriable) {
+    if (retriable && config) {
       config._retry = true;
       await new Promise((r) => setTimeout(r, 600));
       return apiClient(config);
@@ -60,3 +62,23 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export interface PlatformSettings {
+  companyProfitPercentage: number;
+  updatedAt: string;
+}
+
+export const platformSettingsApi = {
+  get: async (): Promise<PlatformSettings> => {
+    const response = await apiClient.get('/platform-settings');
+    return response.data;
+  },
+  update: async (
+    companyProfitPercentage: number,
+  ): Promise<PlatformSettings> => {
+    const response = await apiClient.put('/platform-settings', {
+      companyProfitPercentage,
+    });
+    return response.data;
+  },
+};

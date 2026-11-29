@@ -1,13 +1,14 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, platformSettingsApi, type PlatformSettings } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/store';
-import { cn } from '@/lib/utils';
+import { calculatePlatformFee, cn, formatCurrency, formatDate, roundMoney } from '@/lib/utils';
 import {
   User, Lock, Bell, Settings as SettingsIcon, Camera, Eye, EyeOff,
-  Save, ChevronDown,
+  Save, ChevronDown, Percent, CheckCircle,
 } from 'lucide-react';
 
 type TabKey = 'profile' | 'security' | 'notifications' | 'system';
@@ -37,7 +38,6 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('profile');
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
   const [profileImagePreview, setProfileImagePreview] = useState<string | null>(null);
 
   // Profile form state
@@ -60,18 +60,69 @@ export default function SettingsPage() {
     language: 'en',
     timezone: 'Africa/Lagos',
   });
+  const [companyProfitDraft, setCompanyProfitDraft] = useState<{ updatedAt?: string; value: string }>({ value: '' });
 
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
 
   // Fetch profile
-  const { data: profileData, isLoading: profileLoading } = useQuery({
+  const { data: profileData } = useQuery({
     queryKey: ['admin-profile'],
     queryFn: async () => {
       const res = await apiClient.get('/users/profile');
       return res.data;
     },
   });
+
+  const {
+    data: platformSettings,
+    isLoading: platformSettingsLoading,
+    error: platformSettingsError,
+  } = useQuery<PlatformSettings>({
+    queryKey: ['platform-settings'],
+    queryFn: platformSettingsApi.get,
+    enabled: activeTab === 'system',
+  });
+
+  const companyProfitInput = companyProfitDraft.updatedAt === platformSettings?.updatedAt
+    ? companyProfitDraft.value
+    : String(platformSettings?.companyProfitPercentage ?? '');
+
+  const updatePlatformSettingsMutation = useMutation({
+    mutationFn: platformSettingsApi.update,
+    onSuccess: (data) => {
+      queryClient.setQueryData<PlatformSettings>(['platform-settings'], data);
+      setCompanyProfitDraft({
+        updatedAt: data.updatedAt,
+        value: String(data.companyProfitPercentage),
+      });
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['bookings-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-transactions'] });
+    },
+  });
+
+  const companyProfitNumber = Number(companyProfitInput);
+  const companyProfitError = companyProfitInput.trim() === ''
+    ? 'Enter a company profit percentage.'
+    : !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(companyProfitInput)
+      ? 'Use a number with no more than two decimal places.'
+      : !Number.isFinite(companyProfitNumber) || companyProfitNumber < 0 || companyProfitNumber > 100
+        ? 'Percentage must be between 0 and 100.'
+        : '';
+
+  const previewRate = companyProfitError
+    ? Number(platformSettings?.companyProfitPercentage ?? 10)
+    : companyProfitNumber;
+  const sampleBookingAmount = 10000;
+  const samplePlatformFee = calculatePlatformFee(sampleBookingAmount, previewRate);
+  const sampleBusinessPayout = roundMoney(sampleBookingAmount - samplePlatformFee);
+
+  const handleSaveCompanyProfit = () => {
+    if (companyProfitError) return;
+    updatePlatformSettingsMutation.mutate(companyProfitNumber);
+  };
 
   // Initialize profile form when data loads
   if (profileData && !profileInitialized) {
@@ -108,7 +159,6 @@ export default function SettingsPage() {
       if (data?.imageUrl) {
         setProfileForm((prev) => ({ ...prev, profileImage: data.imageUrl }));
         setProfileImagePreview(null);
-        setProfileImageFile(null);
         queryClient.invalidateQueries({ queryKey: ['admin-profile'] });
       }
     },
@@ -117,7 +167,6 @@ export default function SettingsPage() {
   const handleProfileImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setProfileImageFile(file);
       setProfileImagePreview(URL.createObjectURL(file));
       uploadImageMutation.mutate(file);
     }
@@ -141,8 +190,6 @@ export default function SettingsPage() {
   };
 
   const displayName = profileForm.name || user?.name || 'Administrator';
-  const displayEmail = profileForm.email || user?.email || '';
-  const displayPhone = profileForm.phoneNumber || '';
   const displayRole = profileForm.role || 'Admin';
   const displayImage = profileImagePreview || profileForm.profileImage || '';
 
@@ -189,7 +236,14 @@ export default function SettingsPage() {
               <div className="relative group">
                 <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-[#d3e4fe] bg-[#f8f9ff]">
                   {displayImage ? (
-                    <img src={displayImage} alt={displayName} className="w-full h-full object-cover" />
+                    <Image
+                      src={displayImage}
+                      alt={displayName}
+                      width={128}
+                      height={128}
+                      unoptimized
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-[#b28b53] text-white text-3xl font-bold">
                       {displayName.charAt(0).toUpperCase()}
@@ -378,6 +432,129 @@ export default function SettingsPage() {
       {activeTab === 'system' && (
         <section className="space-y-6">
           <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+            <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-6">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-lg bg-[#f5ecdd] text-[#795825]">
+                  <Percent className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0b1c30]">Company Profit Percentage</h3>
+                  <p className="text-[11px] text-[#5f5e5e] mt-1 max-w-2xl leading-relaxed">
+                    Set the percentage Beautcia retains from eligible paid bookings. The first three completed paid bookings for each business remain commission-free.
+                  </p>
+                </div>
+              </div>
+              {platformSettings && (
+                <div className="px-3 py-2 rounded-lg bg-[#f8f9ff] border border-[#d2c4b5]/20 whitespace-nowrap">
+                  <p className="text-[9px] font-semibold uppercase tracking-wide text-[#5f5e5e]">Current saved rate</p>
+                  <p className="text-sm font-bold text-[#795825] mt-0.5">{platformSettings.companyProfitPercentage}%</p>
+                </div>
+              )}
+            </div>
+
+            {platformSettingsLoading ? (
+              <div className="py-8 text-center text-xs text-[#5f5e5e]">Loading company profit settings...</div>
+            ) : platformSettingsError ? (
+              <div className="p-4 rounded-lg bg-red-50 border border-red-100 text-xs text-red-700">
+                Unable to load the saved company profit percentage. Please refresh and try again.
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  <div>
+                    <label htmlFor="company-profit-percentage" className="block text-[11px] font-medium text-[#5f5e5e] mb-1.5">
+                      Company profit percentage
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="company-profit-percentage"
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={companyProfitInput}
+                        onChange={(e) => {
+                          setCompanyProfitDraft({
+                            updatedAt: platformSettings?.updatedAt,
+                            value: e.target.value,
+                          });
+                          updatePlatformSettingsMutation.reset();
+                        }}
+                        aria-invalid={Boolean(companyProfitError)}
+                        aria-describedby="company-profit-help"
+                        className={cn(
+                          'w-full p-3 pr-10 border rounded-lg text-sm text-[#0b1c30] focus:ring-1 outline-none transition-all',
+                          companyProfitError
+                            ? 'border-red-300 focus:border-red-500 focus:ring-red-500'
+                            : 'border-[#d2c4b5]/30 focus:border-[#795825] focus:ring-[#795825]'
+                        )}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#795825]">%</span>
+                    </div>
+                    <p id="company-profit-help" className={cn('text-[10px] mt-2', companyProfitError ? 'text-red-600' : 'text-[#5f5e5e]')}>
+                      {companyProfitError || 'Enter a value from 0 to 100 with up to two decimal places.'}
+                    </p>
+                    <p className="text-[10px] text-[#5f5e5e] mt-2 leading-relaxed">
+                      Changes apply to new bookings. Existing bookings keep the percentage captured when they were booked, and recorded payouts are never recalculated.
+                    </p>
+                    {platformSettings?.updatedAt && (
+                      <p className="text-[10px] text-[#5f5e5e] mt-3">
+                        Last updated {formatDate(platformSettings.updatedAt)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-[#d2c4b5]/20 bg-[#faf8f5] p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5f5e5e]">Sample booking preview</p>
+                    <div className="mt-4 space-y-3 text-xs">
+                      <div className="flex justify-between gap-4 text-[#5f5e5e]">
+                        <span>Booking amount</span>
+                        <span className="font-medium text-[#0b1c30]">{formatCurrency(sampleBookingAmount)}</span>
+                      </div>
+                      <div className="flex justify-between gap-4 text-[#5f5e5e]">
+                        <span>Company profit ({previewRate}%)</span>
+                        <span className="font-medium text-[#0b1c30]">−{formatCurrency(samplePlatformFee)}</span>
+                      </div>
+                      <div className="flex justify-between gap-4 pt-3 border-t border-[#d2c4b5]/20 text-[#0b1c30]">
+                        <span className="font-semibold">Business payout</span>
+                        <span className="font-bold text-[#795825]">{formatCurrency(sampleBusinessPayout)}</span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-[#5f5e5e] mt-4 leading-relaxed">
+                      Preview assumes a chargeable booking after the first-three-bookings waiver. Monetary values are rounded to two decimal places.
+                    </p>
+                  </div>
+                </div>
+
+                {updatePlatformSettingsMutation.isSuccess && (
+                  <div className="mt-5 flex items-center gap-2 text-xs font-medium text-green-700">
+                    <CheckCircle className="w-4 h-4" />
+                    Company profit percentage saved successfully.
+                  </div>
+                )}
+                {updatePlatformSettingsMutation.isError && (
+                  <div className="mt-5 p-3 rounded-lg bg-red-50 border border-red-100 text-xs text-red-700">
+                    Unable to save the company profit percentage. Please try again.
+                  </div>
+                )}
+                <div className="mt-6 pt-5 border-t border-[#d2c4b5]/20 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSaveCompanyProfit}
+                    disabled={Boolean(companyProfitError) || updatePlatformSettingsMutation.isPending}
+                    className="flex items-center gap-2 bg-[#795825] text-white px-6 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wide hover:bg-[#5f410f] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Save className="w-4 h-4" />
+                    {updatePlatformSettingsMutation.isPending ? 'Saving...' : 'Save Percentage'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5f5e5e] mb-6">Regional Preferences</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="space-y-1.5">
                 <label className="text-[11px] font-medium text-[#5f5e5e]">Default Currency</label>

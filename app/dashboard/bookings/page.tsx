@@ -10,14 +10,19 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { formatDate, formatCurrency } from '@/lib/utils';
+import {
+  formatCurrency,
+  getBookingServicePrice,
+  getBookingPaymentView,
+  formatPaymentStatus,
+} from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { downloadCSV } from '@/lib/export-utils';
 import { useRegisterExport } from '@/hooks/use-register-export';
 import { useDashboardStore, filterByDateRange } from '@/lib/dashboard-store';
 import {
   Calendar, DollarSign, TrendingUp, Clock, Search, Download,
-  RefreshCw, ChevronLeft, ChevronRight, Filter, Eye, XCircle, AlertTriangle, Plus
+  RefreshCw, ChevronLeft, ChevronRight, Eye, XCircle, AlertTriangle, Plus
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
@@ -27,6 +32,26 @@ interface Booking {
   status: string;
   paymentStatus: string;
   notes?: string;
+  servicePrice?: number | string | null;
+  serviceHomeServicePrice?: number | string | null;
+  serviceOnSitePrice?: number | string | null;
+  platformFeeRate?: number | string | null;
+  platformFeeAmount?: number | string | null;
+  businessPaymentAmount?: number | string | null;
+  cancellationFee?: number | string | null;
+  checkoutId?: string | null;
+  paymentPlanPercentage?: number | string | null;
+  paymentChannel?: string | null;
+  requiresDirectPayment?: boolean | null;
+  upfrontAmount?: number | string | null;
+  directPaymentAmount?: number | string | null;
+  totalRecordedPayment?: number | string | null;
+  outstandingAmount?: number | string | null;
+  platformFeeShortfallAmount?: number | string | null;
+  gatewayRefundAmount?: number | string | null;
+  directRefundDueAmount?: number | string | null;
+  directRefundRecordedAmount?: number | string | null;
+  settledAt?: string | null;
   clientId: string;
   serviceId: string;
   businessId: string;
@@ -56,6 +81,10 @@ const statusColors: Record<string, string> = {
 };
 
 const paymentColors: Record<string, string> = {
+  awaiting_payment: 'bg-gray-100 text-gray-700',
+  held_in_escrow: 'bg-indigo-100 text-indigo-700',
+  installment_balance_pending: 'bg-amber-100 text-amber-700',
+  refund_pending: 'bg-orange-100 text-orange-700',
   paid_to_business: 'bg-blue-100 text-blue-700',
   paid: 'bg-green-100 text-green-700',
   pending: 'bg-orange-100 text-orange-700',
@@ -78,7 +107,37 @@ interface DeclinedAppointment {
   clientPhone?: string;
 }
 
+interface AddClient {
+  id: string;
+  name?: string;
+  email?: string;
+}
+
+interface AddService {
+  id: string;
+  name: string;
+  price?: number | string;
+}
+
+interface AddBusiness {
+  id: string;
+  name?: string;
+  businessName?: string;
+}
+
 const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50];
+
+const formatBookingDate = (dateStr: string) => {
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return dateStr;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+const formatBookingTime = (dateStr: string) => {
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+};
 
 function BookingsContent() {
   const queryClient = useQueryClient();
@@ -98,13 +157,13 @@ function BookingsContent() {
   const [deleteConfirm, setDeleteConfirm] = useState<Booking | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addForm, setAddForm] = useState({ clientId: '', serviceId: '', businessId: '', date: '', notes: '', paymentMethod: '' });
-  const [addClients, setAddClients] = useState<any[]>([]);
-  const [addServices, setAddServices] = useState<any[]>([]);
-  const [addBusinesses, setAddBusinesses] = useState<any[]>([]);
+  const [addClients, setAddClients] = useState<AddClient[]>([]);
+  const [addServices, setAddServices] = useState<AddService[]>([]);
+  const [addBusinesses, setAddBusinesses] = useState<AddBusiness[]>([]);
   const [activeTab, setActiveTab] = useState<'bookings' | 'declined'>('bookings');
   const [declinedSearch, setDeclinedSearch] = useState('');
   const [declinedPage, setDeclinedPage] = useState(1);
-  const { register, handleSubmit, reset, setValue } = useForm<Partial<Booking>>();
+  const { register, handleSubmit, reset } = useForm<Partial<Booking>>();
 
   useEffect(() => {
     if (isEditModalOpen && selectedBooking) {
@@ -116,27 +175,27 @@ function BookingsContent() {
     }
   }, [isEditModalOpen, selectedBooking, reset]);
 
-  const { data: allBookings = [], isLoading, refetch } = useQuery({
+  const { data: allBookings = [], isLoading, refetch } = useQuery<Booking[]>({
     queryKey: ['bookings-admin'],
     queryFn: async () => {
       const response = await apiClient.get('/bookings');
-      return response.data;
+      return Array.isArray(response.data) ? response.data : response.data?.data || [];
     },
   });
 
   // Fetch declined appointments
-  const { data: declinedAppointments = [], isLoading: declinedLoading, refetch: refetchDeclined } = useQuery({
+  const { data: declinedAppointments = [], isLoading: declinedLoading, refetch: refetchDeclined } = useQuery<DeclinedAppointment[]>({
     queryKey: ['declined-appointments'],
     queryFn: async () => {
       const response = await apiClient.get('/bookings/declined');
-      return response.data;
+      return Array.isArray(response.data) ? response.data : response.data?.data || [];
     },
   });
 
   // Apply filters
   const { dateFrom, dateTo } = useDashboardStore();
   const filteredBookings = useMemo(() => {
-    let result = filterByDateRange(Array.isArray(allBookings) ? allBookings : [], dateFrom, dateTo, 'createdAt' as any);
+    let result = filterByDateRange(allBookings, dateFrom, dateTo, 'createdAt');
 
     // URL status filter
     if (statusFilter) {
@@ -186,18 +245,34 @@ function BookingsContent() {
   const summaryData = useMemo(() => {
     const all = Array.isArray(allBookings) ? allBookings : [];
     const totalBookings = all.length;
-    const totalValue = all.reduce((sum: number, b: Booking) => {
-      const price = b.service?.price || 0;
-      return sum + price;
+    const totalValue = all.reduce((sum: number, b: Booking) => (
+      sum + getBookingServicePrice(b)
+    ), 0);
+    const recordedPayments = all.reduce((sum: number, b: Booking) => (
+      sum + getBookingPaymentView(b).totalRecordedPayment
+    ), 0);
+    const outstandingBalances = all.reduce((sum: number, b: Booking) => (
+      sum + getBookingPaymentView(b).outstandingAmount
+    ), 0);
+    const earnings = all.reduce((sum: number, b: Booking) => (
+      sum + (b.settledAt ? Number(b.platformFeeAmount || 0) : 0)
+    ), 0);
+    const payoutCandidates = all.filter((b: Booking) => (
+      getBookingPaymentView(b).automaticPayoutEligible
+    ));
+    const pendingPayouts = payoutCandidates.reduce((sum: number, b: Booking) => {
+      const payment = getBookingPaymentView(b);
+      return sum + (payment.actualWalletCredit ?? payment.estimatedWalletCredit ?? 0);
     }, 0);
-    const earnings = totalValue * 0.1;
-    const pendingPayouts = all
-      .filter((b: Booking) => b.paymentStatus !== 'paid_to_business' && b.status === 'completed')
-      .reduce((sum: number, b: Booking) => sum + (b.service?.price || 0), 0);
-    const pendingCount = all.filter(
-      (b: Booking) => b.paymentStatus !== 'paid_to_business' && b.status === 'completed'
-    ).length;
-    return { totalBookings, totalValue, earnings, pendingPayouts, pendingCount };
+    return {
+      totalBookings,
+      totalValue,
+      recordedPayments,
+      outstandingBalances,
+      earnings,
+      pendingPayouts,
+      pendingCount: payoutCandidates.length,
+    };
   }, [allBookings]);
 
   // Pagination
@@ -228,11 +303,6 @@ function BookingsContent() {
   );
 
   const declinedCount = (declinedAppointments as DeclinedAppointment[]).length;
-
-  // Reset page when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, businessFilter, statusDropdown, paymentFilter]);
 
   // Mutations
   const updateMutation = useMutation({
@@ -290,17 +360,36 @@ function BookingsContent() {
   };
 
   const handleExportBookings = () => {
-    const headers = ['Date', 'Client', 'Service', 'Business', 'Staff', 'Status', 'Payment Status', 'Amount'];
-    const rows = filteredBookings.map((b: Booking) => [
-      formatBookingDate(b.date),
-      b.client?.name || '',
-      b.service?.name || '',
-      b.business?.name || b.businessName || '',
-      b.staff?.name || '',
-      b.status || '',
-      b.paymentStatus || '',
-      b.service?.price ? `\u20a6${b.service.price.toLocaleString()}` : '',
-    ]);
+    const headers = [
+      'Date', 'Client', 'Service', 'Business', 'Staff', 'Status', 'Payment Status',
+      'Plan (%)', 'Booking Value', 'Upfront Paid', 'Direct Paid', 'Total Recorded Payment',
+      'Outstanding Balance', 'Full Platform Fee', 'Actual Wallet Credit', 'Fee Shortfall',
+      'Gateway Refund', 'Direct Refund Due', 'Direct Refund Recorded',
+    ];
+    const rows = filteredBookings.map((b: Booking) => {
+      const payment = getBookingPaymentView(b);
+      return [
+        formatBookingDate(b.date),
+        b.client?.name || '',
+        b.service?.name || '',
+        b.business?.name || b.businessName || '',
+        b.staff?.name || '',
+        b.status || '',
+        formatPaymentStatus(payment.paymentStatus),
+        payment.planPercentage,
+        payment.bookingValue,
+        payment.upfrontAmount,
+        payment.directPaymentAmount,
+        payment.totalRecordedPayment,
+        payment.outstandingAmount,
+        payment.platformFeeAmount,
+        payment.actualWalletCredit ?? '',
+        payment.feeShortfallAmount,
+        payment.gatewayRefundAmount,
+        payment.directRefundDueAmount,
+        payment.directRefundRecordedAmount,
+      ];
+    });
     downloadCSV('bookings-report', headers, rows);
   };
 
@@ -322,24 +411,6 @@ function BookingsContent() {
         isRecurring: String(data.isRecurring) === 'true',
       };
       updateMutation.mutate({ id: selectedBooking.id, data: formattedData });
-    }
-  };
-
-  const formatBookingDate = (dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const formatBookingTime = (dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
     }
   };
 
@@ -381,7 +452,7 @@ function BookingsContent() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6">
         <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
           <div className="flex justify-between items-start">
             <div>
@@ -421,7 +492,37 @@ function BookingsContent() {
         <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Beautcia Earnings (10%)</p>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Recorded Customer Payments</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {formatCurrency(summaryData.recordedPayments)}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <DollarSign className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-[12px] font-semibold text-[#5f5e5e]">Upfront plus recorded direct payments</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Outstanding Balances</p>
+              <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+                {formatCurrency(summaryData.outstandingBalances)}
+              </h4>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#eff4ff] flex items-center justify-center text-[#795825]">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-[12px] font-semibold text-orange-500">Active installment balances</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Recorded Platform Earnings</p>
               <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
                 {formatCurrency(summaryData.earnings)}
               </h4>
@@ -439,7 +540,7 @@ function BookingsContent() {
         <div className="bg-white p-5 rounded-xl border border-[#d2c4b5]/10 card-shadow flex flex-col justify-between h-32">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Pending Payouts</p>
+              <p className="text-xs text-[#5f5e5e] font-semibold uppercase tracking-wider">Eligible Payouts (Est.)</p>
               <h4 className="text-2xl font-bold text-[#0b1c30] mt-1" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
                 {formatCurrency(summaryData.pendingPayouts)}
               </h4>
@@ -450,7 +551,7 @@ function BookingsContent() {
           </div>
           <div className="flex items-center gap-1 text-[12px] font-semibold text-orange-500">
             <Clock className="w-3.5 h-3.5" />
-            <span>{summaryData.pendingCount} bookings</span>
+            <span>{summaryData.pendingCount} full-payment bookings · before debt offsets</span>
           </div>
         </div>
       </div>
@@ -497,14 +598,14 @@ function BookingsContent() {
             type="text"
             placeholder="Search by booking ID, client or business..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
             className="w-full pl-10 pr-4 py-2 bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg text-sm focus:outline-none focus:border-[#795825] focus:ring-1 focus:ring-[#795825]/20"
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={businessFilter}
-            onChange={(e) => setBusinessFilter(e.target.value)}
+            onChange={(e) => { setBusinessFilter(e.target.value); setCurrentPage(1); }}
             className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
           >
             <option value="">All Businesses</option>
@@ -514,7 +615,7 @@ function BookingsContent() {
           </select>
           <select
             value={statusDropdown}
-            onChange={(e) => setStatusDropdown(e.target.value)}
+            onChange={(e) => { setStatusDropdown(e.target.value); setCurrentPage(1); }}
             className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
           >
             <option value="">All Statuses</option>
@@ -525,13 +626,17 @@ function BookingsContent() {
           </select>
           <select
             value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value)}
+            onChange={(e) => { setPaymentFilter(e.target.value); setCurrentPage(1); }}
             className="bg-[#f8f9ff] border border-[#d2c4b5]/30 rounded-lg px-4 py-2 text-sm text-[#0b1c30] focus:outline-none focus:border-[#795825]"
           >
             <option value="">All Payment Status</option>
-            <option value="pending">Pending</option>
-            <option value="paid">Paid</option>
+            <option value="awaiting_payment">Awaiting Payment</option>
+            <option value="pending">Pending (Legacy)</option>
+            <option value="paid">Paid (Legacy)</option>
+            <option value="held_in_escrow">Held in Escrow</option>
+            <option value="installment_balance_pending">Installment Balance Pending</option>
             <option value="paid_to_business">Paid to Business</option>
+            <option value="refund_pending">Refund Pending</option>
             <option value="refunded">Refunded</option>
           </select>
         </div>
@@ -554,14 +659,16 @@ function BookingsContent() {
                   <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Service</th>
                   <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Staff</th>
                   <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Date & Time</th>
-                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Amount</th>
+                  <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Booking Value / Recorded</th>
                   <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Status</th>
                   <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider">Payment</th>
                   <th className="px-6 py-4 text-[11px] font-bold text-[#5f5e5e] uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#d2c4b5]/5">
-                {paginatedBookings.map((booking: Booking) => (
+                {paginatedBookings.map((booking: Booking) => {
+                  const payment = getBookingPaymentView(booking);
+                  return (
                   <tr key={booking.id} className="hover:bg-[#B28B53]/5 transition-colors group">
                     {/* Booking ID */}
                     <td className="px-6 py-4 text-sm font-bold text-[#0b1c30]">{booking.id?.slice(0, 8) || 'N/A'}</td>
@@ -614,9 +721,10 @@ function BookingsContent() {
                       <p className="text-[11px] text-[#807568]">{formatBookingTime(booking.date)}</p>
                     </td>
 
-                    {/* Amount */}
-                    <td className="px-6 py-4 text-sm font-bold text-[#0b1c30] text-right">
-                      {booking.service?.price ? formatCurrency(booking.service.price) : '—'}
+                    {/* Booking value is separate from money actually recorded. */}
+                    <td className="px-6 py-4 text-right">
+                      <p className="text-sm font-bold text-[#0b1c30]">{formatCurrency(payment.bookingValue)}</p>
+                      <p className="text-[11px] text-[#5f5e5e]">Recorded: {formatCurrency(payment.totalRecordedPayment)}</p>
                     </td>
 
                     {/* Status */}
@@ -642,8 +750,14 @@ function BookingsContent() {
                         'px-3 py-1 rounded-lg text-[11px] font-bold',
                         paymentColors[booking.paymentStatus || 'pending'] || 'bg-orange-100 text-orange-700'
                       )}>
-                        {(booking.paymentStatus || 'pending').toUpperCase().replace('_', ' ')}
+                        {formatPaymentStatus(payment.paymentStatus)}
                       </span>
+                      <p className="text-[10px] text-[#5f5e5e] mt-1">
+                        {payment.planPercentage}% plan · Upfront {formatCurrency(payment.upfrontAmount)}
+                      </p>
+                      <p className="text-[10px] text-[#5f5e5e]">
+                        Direct {formatCurrency(payment.directPaymentAmount)} · Due {formatCurrency(payment.outstandingAmount)}
+                      </p>
                     </td>
 
                     {/* Actions */}
@@ -677,7 +791,8 @@ function BookingsContent() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -767,16 +882,6 @@ function BookingsContent() {
                 { value: 'confirmed', label: 'Confirmed' },
                 { value: 'completed', label: 'Completed' },
                 { value: 'cancelled', label: 'Cancelled' },
-              ]}
-            />
-            <Select
-              label="Payment Status"
-              {...register('paymentStatus')}
-              options={[
-                { value: 'pending', label: 'Pending' },
-                { value: 'paid', label: 'Paid' },
-                { value: 'paid_to_business', label: 'Paid to Business' },
-                { value: 'refunded', label: 'Refunded' },
               ]}
             />
             <Input label="Booking Date" type="datetime-local" {...register('date')} />
@@ -996,7 +1101,7 @@ function BookingsContent() {
               className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
             >
               <option value="">Select a client</option>
-              {addClients.map((c: any) => (
+              {addClients.map((c) => (
                 <option key={c.id} value={c.id}>{c.name || c.email}</option>
               ))}
             </select>
@@ -1009,7 +1114,7 @@ function BookingsContent() {
               className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
             >
               <option value="">Select a business (optional)</option>
-              {addBusinesses.map((b: any) => (
+              {addBusinesses.map((b) => (
                 <option key={b.id} value={b.id}>{b.name || b.businessName}</option>
               ))}
             </select>
@@ -1023,7 +1128,7 @@ function BookingsContent() {
               className="w-full px-3 py-2 border border-[#d2c4b5]/30 rounded-lg text-sm outline-none focus:border-[#B28B53] focus:ring-1 focus:ring-[#B28B53]/20 bg-white"
             >
               <option value="">Select a service</option>
-              {addServices.map((s: any) => (
+              {addServices.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}{s.price ? ` - ₦${s.price.toLocaleString()}` : ''}</option>
               ))}
             </select>
