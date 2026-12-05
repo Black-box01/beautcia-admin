@@ -32,12 +32,7 @@ export default function LoginPage() {
       console.log('[Login] Setting auth with user:', data.user);
       // Backend returns 'token', not 'access_token'
       setAuth(data.user, data.token || data.access_token);
-      console.log('[Login] Auth set, waiting for persistence...');
-      
-      // Wait a bit for Zustand persist to save to localStorage
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      console.log('[Login] Redirecting to dashboard');
+      console.log('[Login] Auth set, redirecting to dashboard');
       const defaultRoute = role === 'marketer' ? '/dashboard/sites/main-website/content' : '/dashboard';
       router.push(defaultRoute);
     },

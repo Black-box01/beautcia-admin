@@ -4,6 +4,7 @@ import React from 'react';
 
 import { Input, Button } from '@/components/ui';
 import { Search, Upload, Image as ImageIcon, X } from 'lucide-react';
+import { getAuthToken } from '@/lib/api-client';
 
 interface MediaItem {
   id: string;
@@ -42,7 +43,7 @@ export function MediaLibrary({ isOpen, onClose, onSelect }: MediaLibraryProps) {
         method: 'POST',
         body: formData,
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('adminToken')}`,
+          Authorization: `Bearer ${getAuthToken()}`,
         },
       });
       const data = await res.json();

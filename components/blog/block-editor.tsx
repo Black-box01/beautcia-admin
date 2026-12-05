@@ -11,7 +11,7 @@ import { SEOPanel } from '@/components/blog/seo-panel';
 import { DesignPanel } from '@/components/blog/design-panel';
 import { BlogPreview } from '@/components/blog/blog-preview';
 import { Button, Input, Textarea, Select } from '@/components/ui';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, getAuthToken } from '@/lib/api-client';
 import { Plus, Save, Eye, Image, Maximize, Palette, BarChart3, AlertTriangle, CheckCircle, X, Info } from 'lucide-react';
 
 interface SEOScore {
@@ -114,7 +114,7 @@ export function BlockEditor({
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3006'}/cloudinary/image`, {
         method: 'POST',
         body: formData,
-        headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` },
+        headers: { Authorization: `Bearer ${getAuthToken()}` },
       });
       const data = await res.json();
       const url = data?.data?.url || data?.url;

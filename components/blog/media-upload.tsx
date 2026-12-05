@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Upload, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
+import { getAuthToken } from '@/lib/api-client';
 
 interface MediaUploadProps {
   /** Comma-separated accept types, e.g. "image/*" or "video/*" */
@@ -36,7 +37,7 @@ export function MediaUpload({ accept, resourceType, kind, onUploaded }: MediaUpl
         {
           method: 'POST',
           body: formData,
-          headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` },
+          headers: { Authorization: `Bearer ${getAuthToken()}` },
         },
       );
       const data = await res.json().catch(() => ({}));

@@ -1,5 +1,16 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
+// Module-level token holder - updated by auth store on login
+let currentToken: string | null = null;
+
+export const setAuthToken = (token: string | null) => {
+  currentToken = token;
+};
+
+export const getAuthToken = (): string | null => {
+  return currentToken;
+};
+
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
@@ -17,11 +28,11 @@ export const apiClient = axios.create({
 // Add auth token to requests
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('adminToken');
+    const token = currentToken;
     if (token && token !== 'undefined') {
       config.headers.Authorization = `Bearer ${token}`;
     } else {
-      console.warn('[API Client] No valid token found in localStorage');
+      console.warn('[API Client] No valid token found');
     }
   }
   // Debug log for development
@@ -53,8 +64,7 @@ apiClient.interceptors.response.use(
     }
     if (error.response?.status === 401 && typeof window !== 'undefined') {
       console.warn('[API Client] 401 Unauthorized on admin request. Redirecting to login...');
-      localStorage.removeItem('adminToken');
-      localStorage.removeItem('admin-auth');
+      currentToken = null;
       if (!window.location.pathname.includes('/login')) {
         window.location.href = '/login';
       }

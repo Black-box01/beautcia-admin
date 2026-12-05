@@ -136,8 +136,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [devCreditExpanded, setDevCreditExpanded] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
-  const { user, token, logout, setAuth, _hasHydrated } = useAuthStore();
+  const { user, token, logout, setAuth } = useAuthStore();
   const exportRegistry = useDashboardStore((s) => s.exportRegistry);
+
+  // Clear any previously stored auth data to prevent auto-login on reload
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('adminToken');
+      localStorage.removeItem('admin-auth');
+    }
+  }, []);
 
   const isAuthorized = useMemo(() => {
     if (!user) return false;
@@ -158,32 +166,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [isMarketer]);
 
-  // Redirect to login if no auth after hydration - must run before rendering
+  // Redirect to login if not authenticated - no auto-login from stored session
   useEffect(() => {
-    if (!_hasHydrated) return;
-    if (!user && token) {
-      // Try to restore session from token
-      apiClient
-        .get('/users/profile')
-        .then((res) => {
-          const userData = res.data;
-          const role = userData.role?.toLowerCase() || '';
-          if (role === 'admin' || role === 'super_admin' || role === 'marketer') {
-            setAuth(userData, token);
-          } else {
-            logout();
-            router.push('/login');
-          }
-        })
-        .catch((error) => {
-          console.error('Session restoration failed:', error);
-          logout();
-          router.push('/login');
-        });
-    } else if (!token) {
+    if (!user && !token) {
       router.push('/login');
     }
-  }, [_hasHydrated, user, token, router, logout, setAuth]);
+  }, [user, token, router]);
 
   const handleLogout = () => {
     logout();
@@ -205,17 +193,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }
   const currentBreadcrumb = breadcrumbParts.length > 0 ? breadcrumbParts : [{ label: 'Dashboard' }];
-
-  if (!_hasHydrated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f8f9ff]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#B28B53] mx-auto"></div>
-          <p className="mt-4 text-[#5f5e5e]">Verifying access...</p>
-        </div>
-      </div>
-    );
-  }
 
   // Redirect to login if not authorized
   if (!isAuthorized) {
