@@ -14,7 +14,7 @@ export const getAuthToken = (): string | null => {
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
-    ? 'https://beautcia-backend.vercel.app'
+    ? 'https://beautcia-api-gateway.blackboxinfo01.workers.dev'
     : 'http://localhost:3006');
 
 export const apiClient = axios.create({
@@ -77,6 +77,25 @@ export interface PlatformSettings {
   companyProfitPercentage: number;
   updatedAt: string;
 }
+
+export interface BackendRouterStatus {
+  activeBackend: string;
+  healthy: boolean;
+  allowedBackends: string[];
+}
+
+export const backendRouterApi = {
+  status: async (): Promise<BackendRouterStatus> => {
+    const response = await apiClient.get('/__gateway/status');
+    return response.data;
+  },
+  switch: async (
+    url: string,
+  ): Promise<{ ok: boolean; activeBackend: string }> => {
+    const response = await apiClient.post('/__gateway/switch', { url });
+    return response.data;
+  },
+};
 
 export const platformSettingsApi = {
   get: async (): Promise<PlatformSettings> => {

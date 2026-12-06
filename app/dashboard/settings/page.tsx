@@ -1,14 +1,14 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient, platformSettingsApi, type PlatformSettings } from '@/lib/api-client';
+import { apiClient, platformSettingsApi, backendRouterApi, type PlatformSettings, type BackendRouterStatus } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/store';
 import { calculatePlatformFee, cn, formatCurrency, formatDate, roundMoney } from '@/lib/utils';
 import {
   User, Lock, Bell, Settings as SettingsIcon, Camera, Eye, EyeOff,
-  Save, ChevronDown, Percent, CheckCircle,
+  Save, ChevronDown, Percent, CheckCircle, Server, RefreshCw,
 } from 'lucide-react';
 
 type TabKey = 'profile' | 'security' | 'notifications' | 'system';
@@ -61,6 +61,7 @@ export default function SettingsPage() {
     timezone: 'Africa/Lagos',
   });
   const [companyProfitDraft, setCompanyProfitDraft] = useState<{ updatedAt?: string; value: string }>({ value: '' });
+  const [selectedBackend, setSelectedBackend] = useState('');
 
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
@@ -83,6 +84,49 @@ export default function SettingsPage() {
     queryFn: platformSettingsApi.get,
     enabled: activeTab === 'system',
   });
+
+  const {
+    data: backendRouterStatus,
+    isLoading: backendRouterLoading,
+    isFetching: backendRouterFetching,
+    error: backendRouterError,
+    refetch: refetchBackendRouter,
+  } = useQuery<BackendRouterStatus>({
+    queryKey: ['backend-router-status'],
+    queryFn: backendRouterApi.status,
+    enabled: activeTab === 'system',
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+
+  const switchBackendMutation = useMutation({
+    mutationFn: backendRouterApi.switch,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['backend-router-status'] });
+    },
+  });
+
+  useEffect(() => {
+    if (!selectedBackend && backendRouterStatus?.activeBackend) {
+      setSelectedBackend(backendRouterStatus.activeBackend);
+    }
+  }, [backendRouterStatus?.activeBackend, selectedBackend]);
+
+  const handleSwitchBackend = () => {
+    if (!selectedBackend || selectedBackend === backendRouterStatus?.activeBackend) {
+      return;
+    }
+    if (!window.confirm(`Switch all API traffic to ${selectedBackend}?`)) {
+      return;
+    }
+    switchBackendMutation.mutate(selectedBackend);
+  };
+
+  const backendSwitchError =
+    switchBackendMutation.error instanceof Error
+      ? (switchBackendMutation.error as Error & { response?: { data?: { message?: string } } }).response?.data?.message ||
+        switchBackendMutation.error.message
+      : '';
 
   const companyProfitInput = companyProfitDraft.updatedAt === platformSettings?.updatedAt
     ? companyProfitDraft.value
@@ -431,6 +475,109 @@ export default function SettingsPage() {
 
       {activeTab === 'system' && (
         <section className="space-y-6">
+          <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow">
+            <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-6">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-lg bg-[#eef4ff] text-[#2b5a9e]">
+                  <Server className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0b1c30]">Backend Server</h3>
+                  <p className="text-[11px] text-[#5f5e5e] mt-1 max-w-2xl leading-relaxed">
+                    Choose which Vercel deployment receives all API traffic. Both deployments share the same database, so only the active one should serve requests.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => refetchBackendRouter()}
+                disabled={backendRouterFetching}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg border border-[#d2c4b5]/30 text-[11px] font-semibold text-[#795825] hover:bg-[#faf8f5] transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', backendRouterFetching && 'animate-spin')} />
+                Refresh
+              </button>
+            </div>
+
+            {backendRouterLoading ? (
+              <div className="py-6 text-center text-xs text-[#5f5e5e]">Checking the backend router...</div>
+            ) : backendRouterError ? (
+              <div className="p-4 rounded-lg bg-red-50 border border-red-100 text-xs text-red-700">
+                Unable to reach the backend router. Make sure <code className="font-mono">GATEWAY_ADMIN_URL</code> and{' '}
+                <code className="font-mono">GATEWAY_ADMIN_TOKEN</code> are configured on the backend.
+              </div>
+            ) : backendRouterStatus ? (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="rounded-xl border border-[#d2c4b5]/20 bg-[#faf8f5] p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5f5e5e]">Active backend</p>
+                    <p className="text-xs font-medium text-[#0b1c30] mt-2 break-all">{backendRouterStatus.activeBackend}</p>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5 mt-3 px-2.5 py-1 rounded-full text-[10px] font-semibold',
+                        backendRouterStatus.healthy ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+                      )}
+                    >
+                      <span className={cn('w-1.5 h-1.5 rounded-full', backendRouterStatus.healthy ? 'bg-green-600' : 'bg-red-600')} />
+                      {backendRouterStatus.healthy ? 'Healthy' : 'Unhealthy'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label htmlFor="active-backend" className="block text-[11px] font-medium text-[#5f5e5e] mb-1.5">
+                      Switch to
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="active-backend"
+                        value={selectedBackend}
+                        onChange={(e) => {
+                          setSelectedBackend(e.target.value);
+                          switchBackendMutation.reset();
+                        }}
+                        className="w-full p-3 border border-[#d2c4b5]/30 rounded-lg text-sm text-[#0b1c30] focus:border-[#795825] outline-none bg-white appearance-none pr-10"
+                      >
+                        {backendRouterStatus.allowedBackends.map((url) => (
+                          <option key={url} value={url}>
+                            {url}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5f5e5e] pointer-events-none" />
+                    </div>
+                    <p className="text-[10px] text-[#5f5e5e] mt-2 leading-relaxed">
+                      The router checks the selected deployment&apos;s health before switching. Existing requests may take up to 30 seconds to use the new backend.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleSwitchBackend}
+                      disabled={
+                        !selectedBackend ||
+                        selectedBackend === backendRouterStatus.activeBackend ||
+                        switchBackendMutation.isPending
+                      }
+                      className="mt-4 flex items-center gap-2 bg-[#795825] text-white px-6 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wide hover:bg-[#5f410f] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {switchBackendMutation.isPending ? 'Switching...' : 'Switch Backend'}
+                    </button>
+                  </div>
+                </div>
+
+                {switchBackendMutation.isSuccess && (
+                  <div className="mt-5 flex items-center gap-2 text-xs font-medium text-green-700">
+                    <CheckCircle className="w-4 h-4" />
+                    Traffic is now routed to {switchBackendMutation.data?.activeBackend}.
+                  </div>
+                )}
+                {backendSwitchError && (
+                  <div className="mt-5 p-3 rounded-lg bg-red-50 border border-red-100 text-xs text-red-700">
+                    {backendSwitchError}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+
           <div className="bg-white p-8 rounded-xl border border-[#d2c4b5]/10 card-shadow">
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-6">
               <div className="flex items-start gap-3">
