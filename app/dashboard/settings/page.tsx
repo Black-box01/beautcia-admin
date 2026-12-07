@@ -504,7 +504,7 @@ export default function SettingsPage() {
             ) : backendRouterError ? (
               <div className="p-4 rounded-lg bg-red-50 border border-red-100 text-xs text-red-700">
                 Unable to reach the backend router. Make sure <code className="font-mono">GATEWAY_ADMIN_URL</code> and{' '}
-                <code className="font-mono">GATEWAY_ADMIN_TOKEN</code> are configured on the backend.
+                <code className="font-mono">GATEWAY_ADMIN_TOKEN</code> are configured on the admin app.
               </div>
             ) : backendRouterStatus ? (
               <>

@@ -84,6 +84,49 @@ export interface BackendRouterStatus {
   allowedBackends: string[];
 }
 
+/**
+ * Talks to the admin app's own API routes instead of the gateway directly.
+ * Those routes hold the gateway admin token server-side, so the browser never
+ * sends a request to /__gateway/* (which would 401 with the user's JWT and
+ * trigger the global 401 handler that logs the admin out).
+ */
+const backendRouterRequest = async <T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> => {
+  if (typeof window === 'undefined') {
+    throw new Error('Backend router requests can only run in the browser');
+  }
+
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+
+  if (token && token !== 'undefined') {
+    headers.authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(path, {
+    ...init,
+    headers,
+    cache: 'no-store',
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message =
+      (data && typeof data === 'object' && 'error' in data
+        ? String((data as { error?: unknown }).error ?? '')
+        : '') || `Request failed with status ${response.status}`;
+    throw new Error(message);
+  }
+
+  return data as T;
+};
+
 export const backendRouterApi = {
   status: async (): Promise<BackendRouterStatus> => {
     // In development, the gateway endpoints don't exist on the local backend.
@@ -95,8 +138,9 @@ export const backendRouterApi = {
         allowedBackends: ['http://localhost:3006'],
       };
     }
-    const response = await apiClient.get('/__gateway/status');
-    return response.data;
+    return backendRouterRequest<BackendRouterStatus>(
+      '/api/backend-router/status',
+    );
   },
   switch: async (
     url: string,
@@ -106,8 +150,13 @@ export const backendRouterApi = {
     if (process.env.NODE_ENV !== 'production') {
       return { ok: true, activeBackend: url };
     }
-    const response = await apiClient.post('/__gateway/switch', { url });
-    return response.data;
+    return backendRouterRequest<{ ok: boolean; activeBackend: string }>(
+      '/api/backend-router/switch',
+      {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      },
+    );
   },
 };
 
