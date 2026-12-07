@@ -96,7 +96,7 @@ export default function SettingsPage() {
     queryFn: backendRouterApi.status,
     enabled: activeTab === 'system',
     refetchInterval: 30_000,
-    retry: 1,
+    
   });
 
   const switchBackendMutation = useMutation({
