@@ -86,12 +86,26 @@ export interface BackendRouterStatus {
 
 export const backendRouterApi = {
   status: async (): Promise<BackendRouterStatus> => {
+    // In development, the gateway endpoints don't exist on the local backend.
+    // Return a default state so the UI doesn't crash.
+    if (process.env.NODE_ENV !== 'production') {
+      return {
+        activeBackend: 'http://localhost:3006',
+        healthy: true,
+        allowedBackends: ['http://localhost:3006'],
+      };
+    }
     const response = await apiClient.get('/__gateway/status');
     return response.data;
   },
   switch: async (
     url: string,
   ): Promise<{ ok: boolean; activeBackend: string }> => {
+    // In development, gateway switching is not available.
+    // Just return success with the current URL to avoid UI errors.
+    if (process.env.NODE_ENV !== 'production') {
+      return { ok: true, activeBackend: url };
+    }
     const response = await apiClient.post('/__gateway/switch', { url });
     return response.data;
   },
