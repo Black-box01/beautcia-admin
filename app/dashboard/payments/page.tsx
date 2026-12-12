@@ -151,6 +151,7 @@ const statusColors: Record<string, string> = {
 
 const kindLabels: Record<string, string> = {
   gateway_payment: 'Gateway payment',
+  wallet_payment: 'Wallet payment',
   direct_payment: 'Direct payment',
   gateway_refund: 'Gateway refund',
   direct_refund: 'Direct refund',
@@ -166,6 +167,7 @@ const transactionLabels: Record<string, string> = {
   appointment_payment_reversal: 'Booking wallet reversal',
   withdrawal: 'Withdrawal',
   cancellation_refund: 'Cancellation refund',
+  booking_payment: 'Booking payment (wallet)',
   payment: 'Wallet payment',
   payout: 'Wallet payout',
   earning: 'Platform earnings',
@@ -174,6 +176,7 @@ const transactionLabels: Record<string, string> = {
 
 const paymentKinds = [
   'gateway_payment',
+  'wallet_payment',
   'direct_payment',
   'gateway_refund',
   'direct_refund',

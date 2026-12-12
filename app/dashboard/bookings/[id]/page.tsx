@@ -105,6 +105,7 @@ const recordColors: Record<string, string> = {
 
 const kindLabels: Record<string, string> = {
   gateway_payment: 'Gateway payment',
+  wallet_payment: 'Wallet payment',
   direct_payment: 'Direct payment',
   gateway_refund: 'Gateway refund',
   direct_refund: 'Direct refund',
@@ -209,7 +210,7 @@ export default function BookingDetailsPage() {
 
   const timeline = [
     { label: 'Booking created', date: booking.createdAt, description: 'Checkout and booking record created.' },
-    booking.verifiedAt && { label: 'Gateway payment verified', date: booking.verifiedAt, description: 'Upfront payment confirmed by the server.' },
+    booking.verifiedAt && { label: 'Payment verified', date: booking.verifiedAt, description: 'Upfront payment confirmed by the server.' },
     booking.updatedAt && booking.updatedAt !== booking.createdAt && {
       label: 'Booking updated',
       date: booking.updatedAt,
